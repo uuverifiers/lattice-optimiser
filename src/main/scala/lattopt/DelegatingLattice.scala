@@ -208,8 +208,6 @@ abstract class ObjectFilteredLattice[Label, Score, A <: OptLattice[Label, Score]
   override def feasibleObjectIterator : Iterator[LatticeObject] =
     underlying.feasibleObjectIterator filter filteringPred
 
-  sanityCheck
-
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -223,12 +221,20 @@ object CachedFilteredLattice {
 
 class CachedFilteredLattice[Label, Score, A <: OptLattice[Label, Score]] private
                            (underlying1 : A, val pred : Label => Boolean)
-     extends SameTypeDelegatingOptLattice[Label, Score, A](underlying1) {
+      extends SameTypeDelegatingOptLattice[Label, Score, A](underlying1) {
 
   private val predCache =
-    new PredicateCache[A, underlying.LatticeObject](underlying) {
-      def predicate(obj : underlying.LatticeObject) : Boolean =
-        !pred(underlying.getLabel(obj))
+    new PredicateCache[A, LatticeObject](underlying) {
+      def predicate(obj : LatticeObject) : Either[LatticeObject, LatticeObject] = {
+        val label = underlying.getLabel(obj)
+        if (pred(label)) {
+          // return false
+          Left(obj)
+        } else {
+          // return true
+          Right(obj)
+        }
+      }
     }
 
   private def evalPred(obj : LatticeObject) = !predCache(obj)

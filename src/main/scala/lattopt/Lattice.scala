@@ -136,12 +136,45 @@ trait OptLattice[Label, Score] extends Lattice[Label] {
   def filterObjects(p : LatticeObject => Boolean) : OptLattice[Label, Score] =
     new ObjectFilteredLattice[Label, Score, this.type](this) {
       def filteringPred(x : LatticeObject) : Boolean = p(x)
+      sanityCheck
     }
 
   /** Filter out objects of the lattice by updating the
       <code>isFeasible</code> method */
   def cachedFilter(pred : Label => Boolean) : OptLattice[Label, Score] =
     CachedFilteredLattice(this, pred)
+
+  /**
+   * Filter out objects of the lattice by updating the
+   * <code>isFeasible</code> method. This is similar to
+   * <code>filterObjects</code>, but it also caches the values given
+   * by the predicates, and the predicates can in addition provide
+   * upper and lower bounds on feasible/infeasible elements. If
+   * <code>pred(obj) == Left(obj2)</code>, then <code>obj <=
+   * obj2</code>, and all objects that are at most <code>obj2</code>
+   * are feasible. If <code>pred(obj) == Right(obj3)</code>, then
+   * <code>obj3 <= obj</code>, and all objects that are at least
+   * <code>obj3</code> are infeasible.
+   */
+  def filterObjectsWithBounds(
+        objPred : LatticeObject => Either[LatticeObject, LatticeObject])
+      : OptLattice[Label, Score] = {
+    new ObjectFilteredLattice[Label, Score, this.type](this) {
+      private val predCache =
+        new PredicateCache[OptLattice.this.type, LatticeObject](underlying) {
+          def predicate(obj : LatticeObject) : Either[LatticeObject, LatticeObject] = {
+            objPred(obj.asInstanceOf[OptLattice.this.LatticeObject]) match {
+              case Left(x)  => Left (x.asInstanceOf[LatticeObject])
+              case Right(x) => Right(x.asInstanceOf[LatticeObject])
+            }
+          }
+        }
+
+      def filteringPred(x : LatticeObject) : Boolean = !predCache(x)
+
+      sanityCheck
+    }
+  }
 
   /** Construct a dependent product */
   def flatMap[Label1, Score1]

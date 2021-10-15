@@ -5,7 +5,8 @@ import scala.collection.mutable.ArrayBuffer
 object PredicateCache {
   def apply[A <: Lattice[_]]
            (_lattice : A)
-           (pred : _lattice.LatticeObject => Boolean) =
+           (pred : _lattice.LatticeObject => Either[_lattice.LatticeObject,
+                                                    _lattice.LatticeObject]) =
     new PredicateCache[A, _lattice.LatticeObject](_lattice) {
       def predicate(obj : _lattice.LatticeObject) = pred(obj)
     }
@@ -24,7 +25,17 @@ abstract class PredicateCache[A <: Lattice[_], LObject]
 
   import lattice.{LatticeObject, latticeOrder}
 
-  def predicate(obj : LObject) : Boolean
+  /**
+   * Check whether the predicate is true or false for
+   * <code>obj</code>.  If it is true, then return
+   * <code>Right(obj2)</code> such that <code>obj2 <= obj</code>, and
+   * the predicate evaluates to true for all objects that are at least
+   * <code>obj2</code>. If the predicate is false for
+   * <code>obj</code>, then return <code>Left(obj3)</code> such that
+   * <code>obj <= obj3</code>, and the predicate evaluates to false
+   * for all objects that are at most <code>obj3</code>.
+   */
+  def predicate(obj : LObject) : Either[LObject, LObject]
 
   private val trueBounds, falseBounds = new ArrayBuffer[LatticeObject]
 
@@ -36,12 +47,14 @@ abstract class PredicateCache[A <: Lattice[_], LObject]
       false
     } else {
       predicate(_obj) match {
-        case false => {
-          falseBounds += obj
+        case Left(obj3) => {
+          assert(latticeOrder.lteq(obj, obj3.asInstanceOf[LatticeObject]))
+          falseBounds += obj3.asInstanceOf[LatticeObject]
           false
         }
-        case true => {
-          trueBounds += obj
+        case Right(obj2) => {
+          assert(latticeOrder.lteq(obj2.asInstanceOf[LatticeObject], obj))
+          trueBounds += obj2.asInstanceOf[LatticeObject]
           true
         }
       }

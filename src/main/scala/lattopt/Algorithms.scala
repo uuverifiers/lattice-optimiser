@@ -4,6 +4,9 @@ import scala.collection.mutable.ArrayBuffer
 
 object Algorithms {
 
+  /**
+   * Flag to switch on debugging output
+   */
   var debug = false
 
   /**
@@ -57,23 +60,33 @@ object Algorithms {
     val incompSolver = new IncomparablesSolver[A, LObject](lattice)
     var currentMeet  = lattice.top
 
+    if (debug)
+      Console.err.println("Initial max feasible object meet: " +
+                            lattice.getLabel(currentMeet))
+
     var cont = (currentMeet != lowerBound)
-    while (cont)
+    while (cont) {
       (incompSolver findIncomparableObject lowerBound) match {
         case Some(start) =>
           maximizeNotAbove(lattice)(start, currentMeet) match {
             case Left(maximal) => {
               currentMeet = lattice.meet(currentMeet, maximal)
+              if (debug)
+                Console.err.println("New max feasible object meet:     " +
+                                      lattice.getLabel(currentMeet))
               incompSolver addConstraint maximal
               cont = (currentMeet != lowerBound)
             }
             case Right(nonMax) => {
+              if (debug)
+                Console.err.println("Adding new constraint")
               incompSolver addConstraint nonMax
             }
           }
         case None =>
           cont = false
       }
+    }
 
     currentMeet
   }
