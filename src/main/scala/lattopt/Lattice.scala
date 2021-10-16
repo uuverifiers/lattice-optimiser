@@ -114,35 +114,45 @@ trait OptLattice[Label, Score] extends Lattice[Label] {
 
   //////////////////////////////////////////////////////////////////////////////
 
-  /** Map labels to some new type, updating the <code>getLabel</code>
-      method */
+  /**
+   * Map labels to some new type, updating the <code>getLabel</code>
+   * method
+   */
   def map[Label1](mapping : Label => Label1) : OptLattice[Label1, Score] =
-    RelabeledLattice(this, mapping)
+    new RelabeledLattice(this, mapping)
 
-  /** Choose the score of objects as a function of the labels */
+  /**
+   * Choose the score of objects as a function of the labels
+   */
   def withScore[Score1](mapping : Label => Score1)
                        (implicit scoreOrder : Ordering[Score1])
                       : OptLattice[Label, Score1] =
-    new ReScoredLattice[Label, Score, Score1, this.type](this, mapping,
-                                                         scoreOrder)
+    new ReScoredLattice[Label, Score, Score1, this.type](
+                        this, mapping, scoreOrder)
 
-  /** Filter out objects of the lattice by updating the
-      <code>isFeasible</code> method */
+  /**
+   * Filter out objects of the lattice by updating the
+   * <code>isFeasible</code> method
+   */
   def filter(pred : Label => Boolean) : OptLattice[Label, Score] =
-    FilteredLattice(this, pred)
+    new FilteredLattice(this, pred)
 
-  /** Filter out objects of the lattice by updating the
-      <code>isFeasible</code> method */
+  /**
+   * Filter out objects of the lattice by updating the
+   * <code>isFeasible</code> method
+   */
   def filterObjects(p : LatticeObject => Boolean) : OptLattice[Label, Score] =
     new ObjectFilteredLattice[Label, Score, this.type](this) {
       def filteringPred(x : LatticeObject) : Boolean = p(x)
       sanityCheck
     }
 
-  /** Filter out objects of the lattice by updating the
-      <code>isFeasible</code> method */
+  /**
+   * Filter out objects of the lattice by updating the
+   * <code>isFeasible</code> method
+   */
   def cachedFilter(pred : Label => Boolean) : OptLattice[Label, Score] =
-    CachedFilteredLattice(this, pred)
+    new CachedFilteredLattice(this, pred)
 
   /**
    * Filter out objects of the lattice by updating the
@@ -176,12 +186,18 @@ trait OptLattice[Label, Score] extends Lattice[Label] {
     }
   }
 
-  /** Construct a dependent product */
+  /**
+   * Construct the dependent product of a lattice with a function
+   * from lattice objects to lattices.
+   */
   def flatMap[Label1, Score1]
              (mapping : Label => OptLattice[Label1, Score1])
             : OptLattice[Label1, (Score, Score1)] =
     new DependentProductLattice(this, mapping)
 
+  /**
+   * Construct the product of two lattices.
+   */
   def *[Label1, Score1, That <: OptLattice[Label1, Score1]] (that : That)
        : OptLattice[(Label, Label1), (Score, Score1)] =
     new ProductLattice(this, that)

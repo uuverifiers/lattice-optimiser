@@ -71,21 +71,7 @@ class SameTypeDelegatingOptLattice[Label, Score, A <: OptLattice[Label, Score]]
 
 ////////////////////////////////////////////////////////////////////////////////
 
-object RelabeledLattice {
-
-  def apply[Label, Label1, Score]
-           (underlying : OptLattice[Label, Score], mapping : Label => Label1)
-          : OptLattice[Label1, Score] = underlying match {
-    case underlying : RelabeledLattice[_, Label, Score, _] =>
-      new RelabeledLattice(underlying.underlying,
-                           underlying.mapping andThen mapping)
-    case _ =>
-      new RelabeledLattice(underlying, mapping)
-  }
-
-}
-
-class RelabeledLattice[Label, Label1, Score, A <: OptLattice[Label, Score]] private
+class RelabeledLattice[Label, Label1, Score, A <: OptLattice[Label, Score]]
                       (underlying1 : A, val mapping : Label => Label1)
       extends DelegatingOptLattice[Label1, Score, A](underlying1) {
 
@@ -100,6 +86,12 @@ class RelabeledLattice[Label, Label1, Score, A <: OptLattice[Label, Score]] priv
   def isFeasible(x : LatticeObject) : Boolean =
     underlying.isFeasible(x)
 
+  override def map[Label2](mapping1 : Label1 => Label2)
+                         : OptLattice[Label2, Score] =
+    new RelabeledLattice[Label, Label2, Score, A](
+                         underlying,
+                         mapping andThen mapping1)
+
   override def toString : String =
     "Relabeled(" + underlying.toString + ")"
 
@@ -108,24 +100,6 @@ class RelabeledLattice[Label, Label1, Score, A <: OptLattice[Label, Score]] priv
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-
-/*
-object ReScoredLattice {
-
-  def apply[Label, Score, Score1]
-           (underlying : OptLattice[Label, Score], mapping : Label => Score1,
-            scoreOrder : Ordering[Score1])
-          : OptLattice[Label, Score1] = underlying match {
-    case underlying : ReScoreedLattice[Label, _, Score, OptLattice[Label, Score]] =>
-      new ReScoreedLattice[Label, Score, Score1, OptLattice[Label, Score]](
-                          underlying.underlying, mapping, scoreOrder)
-    case _ =>
-      new ReScoreedLattice[Label, Score, Score1, OptLattice[Label, Score]](
-                          underlying, mapping, scoreOrder)
-  }
-
-}
- */
 
 class ReScoredLattice[Label, Score, Score1, A <: OptLattice[Label, Score]]
                      (underlying1 : A,
@@ -142,8 +116,14 @@ class ReScoredLattice[Label, Score, Score1, A <: OptLattice[Label, Score]]
   def isFeasible(x : LatticeObject) : Boolean =
     underlying.isFeasible(x)
 
+  override def withScore[Score2](mapping : Label => Score2)
+                                (implicit scoreOrder : Ordering[Score2])
+                               : OptLattice[Label, Score2] =
+    new ReScoredLattice[Label, Score, Score2, A](
+                        underlying, mapping, scoreOrder)
+
   override def toString : String =
-    "ReScoreed(" + underlying.toString + ")"
+    "ReScored(" + underlying.toString + ")"
 
   sanityCheck
 
@@ -151,18 +131,7 @@ class ReScoredLattice[Label, Score, Score1, A <: OptLattice[Label, Score]]
 
 ////////////////////////////////////////////////////////////////////////////////
 
-object FilteredLattice {
-  def apply[Label, Score]
-           (underlying : OptLattice[Label, Score], pred : Label => Boolean)
-          : OptLattice[Label, Score] = underlying match {
-    case underlying : FilteredLattice[Label, Score, _] =>
-      new FilteredLattice(underlying.underlying, x => underlying.pred(x) && pred(x))
-    case _ =>
-      new FilteredLattice(underlying, pred)
-  }
-}
-
-class FilteredLattice[Label, Score, A <: OptLattice[Label, Score]] private
+class FilteredLattice[Label, Score, A <: OptLattice[Label, Score]]
                      (underlying1 : A, val pred : Label => Boolean)
      extends SameTypeDelegatingOptLattice[Label, Score, A](underlying1) {
 
@@ -175,6 +144,9 @@ class FilteredLattice[Label, Score, A <: OptLattice[Label, Score]] private
                                            comp : LatticeObject)
                                          : Iterator[LatticeObject] =
     underlying.incomparableFeasibleObjects(lowerBound, comp) filter evalPred
+
+  override def filter(pred2 : Label => Boolean) : OptLattice[Label, Score] =
+    new FilteredLattice(underlying, x => pred(x) && pred2(x))
 
   override def toString : String =
     "Filtered(" + underlying.toString + ")"
@@ -212,14 +184,7 @@ abstract class ObjectFilteredLattice[Label, Score, A <: OptLattice[Label, Score]
 
 ////////////////////////////////////////////////////////////////////////////////
 
-object CachedFilteredLattice {
-  def apply[Label, Score]
-           (underlying : OptLattice[Label, Score], pred : Label => Boolean)
-          : OptLattice[Label, Score] =
-    new CachedFilteredLattice(underlying, pred)
-}
-
-class CachedFilteredLattice[Label, Score, A <: OptLattice[Label, Score]] private
+class CachedFilteredLattice[Label, Score, A <: OptLattice[Label, Score]]
                            (underlying1 : A, val pred : Label => Boolean)
       extends SameTypeDelegatingOptLattice[Label, Score, A](underlying1) {
 
