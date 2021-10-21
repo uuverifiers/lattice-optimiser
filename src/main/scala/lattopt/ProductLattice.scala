@@ -72,6 +72,11 @@ class ProductLattice[LabelA, LabelB, ScoreA, ScoreB,
      
   def isFeasible(x: LatticeObject) =       
     a.isFeasible(x._1) && b.isFeasible(x._2)
+
+  def feasibleMax(x : LatticeObject) =
+    for (m1 <- a feasibleMax x._1;
+         m2 <- b feasibleMax x._2)
+    yield (m1, m2)
  
   def toScore(x : LatticeObject) =
     (a.toScore(x._1), b.toScore(x._2))

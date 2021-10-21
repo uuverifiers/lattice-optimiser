@@ -39,6 +39,9 @@ abstract class PredicateCache[A <: Lattice[_], LObject]
 
   private val trueBounds, falseBounds = new ArrayBuffer[LatticeObject]
 
+  /**
+   * Determine the value of the predicate for <code>_obj</code>.
+   */
   def apply(_obj : LObject) : Boolean = {
     val obj = _obj.asInstanceOf[LatticeObject]
     if (trueBounds exists (latticeOrder.lteq(_, obj))) {
@@ -48,15 +51,50 @@ abstract class PredicateCache[A <: Lattice[_], LObject]
     } else {
       predicate(_obj) match {
         case Left(obj3) => {
-          assert(latticeOrder.lteq(obj, obj3.asInstanceOf[LatticeObject]))
-          falseBounds += obj3.asInstanceOf[LatticeObject]
+          val _obj3 = obj3.asInstanceOf[LatticeObject]
+          assert(latticeOrder.lteq(obj, _obj3))
+          falseBounds += _obj3
           false
         }
         case Right(obj2) => {
-          assert(latticeOrder.lteq(obj2.asInstanceOf[LatticeObject], obj))
-          trueBounds += obj2.asInstanceOf[LatticeObject]
+          val _obj2 = obj2.asInstanceOf[LatticeObject]
+          assert(latticeOrder.lteq(_obj2, obj))
+          trueBounds += _obj2
           true
         }
+      }
+    }
+  }
+
+  /**
+   * Determine the value of the predicate for <code>_obj</code>. If
+   * the predicate evaluates to <code>false</code>, return some object
+   * <code>y >= _obj</code> such that the predicate also evaluates to
+   * false for <code>y</code>.
+   */
+  def upperFalseBound(_obj : LObject) : Option[LObject] = {
+    val obj = _obj.asInstanceOf[LatticeObject]
+    if (trueBounds exists (latticeOrder.lteq(_, obj))) {
+      None
+    } else {
+      (falseBounds find (latticeOrder.lteq(obj, _))) match {
+        case Some(b) =>
+          Some(b.asInstanceOf[LObject])
+        case None =>
+          predicate(_obj) match {
+            case Left(obj3) => {
+              val _obj3 = obj3.asInstanceOf[LatticeObject]
+              assert(latticeOrder.lteq(obj, _obj3))
+              falseBounds += _obj3
+              Some(obj3)
+            }
+            case Right(obj2) => {
+              val _obj2 = obj2.asInstanceOf[LatticeObject]
+              assert(latticeOrder.lteq(_obj2, obj))
+              trueBounds += _obj2
+              None
+            }
+          }
       }
     }
   }

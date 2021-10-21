@@ -159,8 +159,6 @@ class IntervalLattice protected (lowerLimit : BigInt, upperLimit : BigInt)
 
   def objectIterator : Iterator[LatticeObject] = ???
 
-  def feasibleObjectIterator : Iterator[LatticeObject] = ???
-
   def intermediate(lower : LatticeObject,
                    upper : LatticeObject,
                    position : Double)

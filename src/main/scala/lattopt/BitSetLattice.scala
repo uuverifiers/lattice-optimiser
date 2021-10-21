@@ -111,6 +111,8 @@ class BitSetLattice private (val width : Int) extends OptLattice[BitSet, Int] {
 
   def isFeasible(x : LatticeObject) : Boolean = true
 
+  def feasibleMax(x : LatticeObject) : Option[LatticeObject] = Some(top)
+
   def nodeCount : BigInt = BigInt(1) << width
 
   def oneStepDifference(lower : LatticeObject,

@@ -87,6 +87,27 @@ class DependentProductLattice[LabelA, LabelB, ScoreA, ScoreB,
       val b = bFun(a.getLabel(x._1))
       b.isFeasible(x._2.asInstanceOf[b.LatticeObject])
     }
+
+  // TODO: improve
+  def feasibleMax(x : LatticeObject) =
+    (a feasibleMax x._1) match {
+      case None =>
+        None
+      case Some(m1) => {
+        val b = bFun(a.getLabel(m1))
+        (b feasibleMax x._2.asInstanceOf[b.LatticeObject]) match {
+          case Some(m2) =>
+            Some((m1, m2.asInstanceOf[BBaseObject]))
+          case None if m1 != x._1 => {
+            val b2 = bFun(a.getLabel(x._1))
+            for (m2 <- b2 feasibleMax x._2.asInstanceOf[b2.LatticeObject])
+            yield (x._1, m2.asInstanceOf[BBaseObject])
+          }
+          case None =>
+            None
+        }
+      }
+    }
  
   def toScore(x : LatticeObject) = {
     val b = bFun(a.getLabel(x._1))

@@ -277,9 +277,7 @@ object Algorithms {
                    (lattice.LatticeObject, lattice.LatticeObject) => Option[B])
               (implicit randomData : RandomDataSource)
              : Either[lattice.LatticeObject, B] = {
-    assert(lattice isFeasible obj)
-
-    var current    = obj
+    var current    = (lattice feasibleMax obj).get
     var upperBound = lattice.top
     var stepSize   = 0.5
 
@@ -291,18 +289,25 @@ object Algorithms {
 
       val next = lattice.intermediate(current, upperBound, stepSize)
 
-      val diffNext = next != current
-      if (diffNext && (lattice isFeasible next)) {
-        current = next
-        if (stepSize < 0.5)
-          stepSize = stepSize * 2.0
-      } else {
-        if (diffNext) {
-          for (newBound <- lattice.oneStepDifference(current, next))
-            upperBound = lattice.meet(upperBound, newBound)
-          stepSize = stepSize / 2.0
+      val foundNext =
+        (next != current) && {
+          (lattice feasibleMax next) match {
+            case Some(m) => {
+              current = m
+              if (stepSize < 0.5)
+                stepSize = stepSize * 2.0
+              true
+            }
+            case None => {
+              for (newBound <- lattice.oneStepDifference(current, next))
+                upperBound = lattice.meet(upperBound, newBound)
+              stepSize = stepSize / 2.0
+              false
+            }
+          }
         }
 
+      if (!foundNext) {
         // try to go just one step then
         val it = lattice succ current
         
@@ -310,12 +315,15 @@ object Algorithms {
         while (!found && it.hasNext) {
           val next = it.next
           if (lattice.latticeOrder.lteq(next, upperBound)) {
-            if (lattice isFeasible next) {
-              current = next
-              found = true
-            } else {
-              for (newBound <- lattice.oneStepDifference(current, next))
-                upperBound = lattice.meet(upperBound, newBound)
+            (lattice feasibleMax next) match {
+              case Some(m) => {
+                current = m
+                found = true
+              }
+              case None => {
+                for (newBound <- lattice.oneStepDifference(current, next))
+                  upperBound = lattice.meet(upperBound, newBound)
+              }
             }
           }
         }

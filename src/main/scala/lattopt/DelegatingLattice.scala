@@ -24,6 +24,12 @@ abstract class DelegatingOptLattice[Label, Score, A <: OptLattice[_, _]]
   def pred(x: LatticeObject): Iterator[LatticeObject] =
     underlying.pred(x)
 
+  def isFeasible(x : LatticeObject) : Boolean =
+    underlying.isFeasible(x)
+
+  def feasibleMax(x : LatticeObject) : Option[LatticeObject] =
+    underlying.feasibleMax(x)
+
   def intermediate(lower : LatticeObject,
                    upper : LatticeObject,
                    position : Double)
@@ -64,9 +70,6 @@ class SameTypeDelegatingOptLattice[Label, Score, A <: OptLattice[Label, Score]]
   def toScore(x : LatticeObject) : Score =
     underlying.toScore(x)
 
-  def isFeasible(x : LatticeObject) : Boolean =
-    underlying.isFeasible(x)
-
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -82,9 +85,6 @@ class RelabeledLattice[Label, Label1, Score, A <: OptLattice[Label, Score]]
 
   def toScore(x : LatticeObject) : Score =
     underlying.toScore(x)
-
-  def isFeasible(x : LatticeObject) : Boolean =
-    underlying.isFeasible(x)
 
   override def map[Label2](mapping1 : Label1 => Label2)
                          : OptLattice[Label2, Score] =
@@ -113,9 +113,6 @@ class ReScoredLattice[Label, Score, Score1, A <: OptLattice[Label, Score]]
   def toScore(x : LatticeObject) : Score1 =
     mapping(underlying.getLabel(x))
 
-  def isFeasible(x : LatticeObject) : Boolean =
-    underlying.isFeasible(x)
-
   override def withScore[Score2](mapping : Label => Score2)
                                 (implicit scoreOrder : Ordering[Score2])
                                : OptLattice[Label, Score2] =
@@ -133,26 +130,9 @@ class ReScoredLattice[Label, Score, Score1, A <: OptLattice[Label, Score]]
 
 class FilteredLattice[Label, Score, A <: OptLattice[Label, Score]]
                      (underlying1 : A, val pred : Label => Boolean)
-     extends SameTypeDelegatingOptLattice[Label, Score, A](underlying1) {
+      extends ObjectFilteredLattice[Label, Score, A](underlying1) {
 
-  private def evalPred(obj : LatticeObject) = pred(getLabel(obj))
-
-  override def isFeasible(x : LatticeObject) : Boolean =
-    underlying.isFeasible(x) && evalPred(x)
-
-  override def incomparableFeasibleObjects(lowerBound : LatticeObject,
-                                           comp : LatticeObject)
-                                         : Iterator[LatticeObject] =
-    underlying.incomparableFeasibleObjects(lowerBound, comp) filter evalPred
-
-  override def filter(pred2 : Label => Boolean) : OptLattice[Label, Score] =
-    new FilteredLattice(underlying, x => pred(x) && pred2(x))
-
-  override def toString : String =
-    "Filtered(" + underlying.toString + ")"
-
-  override def feasibleObjectIterator : Iterator[LatticeObject] =
-    underlying.feasibleObjectIterator filter evalPred
+  def filteringPred(x : LatticeObject) = pred(getLabel(x))
 
   sanityCheck
 
@@ -168,6 +148,19 @@ abstract class ObjectFilteredLattice[Label, Score, A <: OptLattice[Label, Score]
 
   override def isFeasible(x : LatticeObject) : Boolean =
     underlying.isFeasible(x) && filteringPred(x)
+
+  override def feasibleMax(x : LatticeObject) : Option[LatticeObject] =
+    underlying.feasibleMax(x) match {
+      case None =>
+        None
+      case Some(y) =>
+        if (filteringPred(y))
+          Some(y)
+        else if (x != y && filteringPred(x))
+          Some(x)
+        else
+          None
+    }
 
   override def incomparableFeasibleObjects(lowerBound : LatticeObject,
                                            comp : LatticeObject)
@@ -186,7 +179,9 @@ abstract class ObjectFilteredLattice[Label, Score, A <: OptLattice[Label, Score]
 
 class CachedFilteredLattice[Label, Score, A <: OptLattice[Label, Score]]
                            (underlying1 : A, val pred : Label => Boolean)
-      extends SameTypeDelegatingOptLattice[Label, Score, A](underlying1) {
+      extends ObjectFilteredLattice[Label, Score, A](underlying1) {
+
+  def filteringPred(x : LatticeObject) = !predCache(x)
 
   private val predCache =
     new PredicateCache[A, LatticeObject](underlying) {
@@ -202,21 +197,21 @@ class CachedFilteredLattice[Label, Score, A <: OptLattice[Label, Score]]
       }
     }
 
-  private def evalPred(obj : LatticeObject) = !predCache(obj)
-
-  override def isFeasible(x : LatticeObject) : Boolean =
-    underlying.isFeasible(x) && evalPred(x)
-
-  override def incomparableFeasibleObjects(lowerBound : LatticeObject,
-                                           comp : LatticeObject)
-                                         : Iterator[LatticeObject] =
-    underlying.incomparableFeasibleObjects(lowerBound, comp) filter evalPred
+  override def feasibleMax(x : LatticeObject) : Option[LatticeObject] =
+    underlying.feasibleMax(x) match {
+      case None =>
+        None
+      case Some(y) =>
+        predCache.upperFalseBound(x) match {
+          case None =>
+            None
+          case Some(z) =>
+            Some(meet(y, z))
+        }
+    }
 
   override def toString : String =
     "CachedFiltered(" + underlying.toString + ")"
-
-  override def feasibleObjectIterator : Iterator[LatticeObject] =
-    underlying.feasibleObjectIterator filter evalPred
 
   sanityCheck
 
@@ -224,9 +219,48 @@ class CachedFilteredLattice[Label, Score, A <: OptLattice[Label, Score]]
 
 ////////////////////////////////////////////////////////////////////////////////
 
+abstract class CachedFilteredLatticeWithBounds[
+                            Label, Score, A <: OptLattice[Label, Score]]
+                           (underlying1 : A)
+      extends ObjectFilteredLattice[Label, Score, A](underlying1) {
+
+  def filteringPredBounds(x : LatticeObject) : Either[LatticeObject, LatticeObject]
+
+  def filteringPred(x : LatticeObject) = !predCache(x)
+
+  private val predCache =
+    new PredicateCache[A, LatticeObject](underlying) {
+      def predicate(obj : LatticeObject) : Either[LatticeObject, LatticeObject] = {
+        filteringPredBounds(obj) match {
+          case Left(x)  => Left (x)
+          case Right(x) => Right(x)
+        }
+      }
+    }
+
+  override def feasibleMax(x : LatticeObject) : Option[LatticeObject] =
+    underlying.feasibleMax(x) match {
+      case None =>
+        None
+      case Some(y) =>
+        predCache.upperFalseBound(x) match {
+          case None =>
+            None
+          case Some(z) =>
+            Some(meet(y, z))
+        }
+    }
+
+  override def toString : String =
+    "CachedFilteredWithBounds(" + underlying.toString + ")"
+
+}
+
+////////////////////////////////////////////////////////////////////////////////
+
 /**
  * Inverted lattice in which <code>top</code> and <code>bottom</code>
- * are swappepd.
+ * are swapped.
  */
 class InvertedLattice[Label, A <: Lattice[Label]] (val underlying : A)
       extends Lattice[Label] {

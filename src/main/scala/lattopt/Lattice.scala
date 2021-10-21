@@ -57,10 +57,11 @@ trait Lattice[Label] {
 
 /**
  * The parent of all optimisation lattices. Each optimisation lattice
- * is a lattice, and has in addition a <code>Score</code> type defining
- * the range of the objective function. The <code>isFeasible</code>
- * function defines which of the objects of the lattice are considered
- * during search and optimisation.
+ * is a lattice, and has in addition a <code>Score</code> type
+ * defining the range of the objective function. The monotonically
+ * decreasing predicate <code>isFeasible</code> defines which of the
+ * objects of the lattice are considered during search and
+ * optimisation.
  */
 trait OptLattice[Label, Score] extends Lattice[Label] {
 
@@ -73,6 +74,13 @@ trait OptLattice[Label, Score] extends Lattice[Label] {
   /** Check whether the given lattice object is feasible */
   def isFeasible(x : LatticeObject) : Boolean
   
+  /**
+   * If <code>x</code> is feasible, return some object <code>y >=
+   * x</code> such that <code>y</code> is feasible as well; otherwise,
+   * return <code>None</code>.
+   */
+  def feasibleMax(x : LatticeObject) : Option[LatticeObject]
+
   /** Check whether the lattice is well-defined **/
   protected override def sanityCheck {
     super.sanityCheck
@@ -169,19 +177,8 @@ trait OptLattice[Label, Score] extends Lattice[Label] {
   def filterObjectsWithBounds(
         objPred : LatticeObject => Either[LatticeObject, LatticeObject])
       : OptLattice[Label, Score] = {
-    new ObjectFilteredLattice[Label, Score, this.type](this) {
-      private val predCache =
-        new PredicateCache[OptLattice.this.type, LatticeObject](underlying) {
-          def predicate(obj : LatticeObject) : Either[LatticeObject, LatticeObject] = {
-            objPred(obj.asInstanceOf[OptLattice.this.LatticeObject]) match {
-              case Left(x)  => Left (x.asInstanceOf[LatticeObject])
-              case Right(x) => Right(x.asInstanceOf[LatticeObject])
-            }
-          }
-        }
-
-      def filteringPred(x : LatticeObject) : Boolean = !predCache(x)
-
+    new CachedFilteredLatticeWithBounds[Label, Score, this.type](this) {
+      def filteringPredBounds(x : LatticeObject) = objPred(x)
       sanityCheck
     }
   }
