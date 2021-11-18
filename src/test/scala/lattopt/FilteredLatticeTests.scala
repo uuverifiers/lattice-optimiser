@@ -24,6 +24,15 @@ object FilteredLatticeTests extends Properties("FilteredLattice") {
     }
   }
 
+  val lattice3 = baseLatt.filterWithBounds {
+    (bv1, optFeasible, optInfeasible) => {
+      ((0 until 20) indexWhere { ind => bv1(2*ind) && bv1(2*ind + 1) }) match {
+        case -1  => optFeasible(_ => false)
+        case ind => optInfeasible(bv2 => bv2(2*ind) && bv2(2*ind + 1))
+      }
+    }
+  }
+
   property("maxMeet1") = {
     implicit val randomData = new SeededRandomDataSource(123)
 
@@ -40,6 +49,16 @@ object FilteredLatticeTests extends Properties("FilteredLattice") {
     val result =
       Algorithms.maximalFeasibleObjectMeet(lattice2)(lattice2.bottom)
     val bv1 = lattice2 getLabel result
+
+    bv1.isEmpty
+  }
+
+  property("maxMeet3") = {
+    implicit val randomData = new SeededRandomDataSource(123)
+
+    val result =
+      Algorithms.maximalFeasibleObjectMeet(lattice3)(lattice3.bottom)
+    val bv1 = lattice3 getLabel result
 
     bv1.isEmpty
   }

@@ -184,6 +184,73 @@ trait OptLattice[Label, Score] extends Lattice[Label] {
   }
 
   /**
+   * Filter out objects of the lattice by updating the
+   * <code>isFeasible</code> method. This is similar to
+   * <code>filter</code>, but it also caches the values given
+   * by the predicates, and the predicates can in addition provide
+   * upper and lower bounds on feasible/infeasible elements. If
+   * <code>bPred(getLabel(obj)) == Left(obj2)</code>, then <code>obj <=
+   * obj2</code>, and all objects that are at most <code>obj2</code>
+   * are feasible. If <code>bPred(getLabel(obj)) == Right(obj3)</code>, then
+   * <code>obj3 <= obj</code>, and all objects that are at least
+   * <code>obj3</code> are infeasible. The computation of the bounds can be
+   * carried out using the two provided functions, <code>optFeasible</code>
+   * and <code>optInfeasible</code>.
+   */
+  def filterWithBounds(
+        bPred : (Label,
+                (Label => Boolean) => Left[LatticeObject, LatticeObject],
+                (Label => Boolean) => Right[LatticeObject, LatticeObject]) =>
+           Either[LatticeObject, LatticeObject])
+      : OptLattice[Label, Score] = {
+    new CachedFilteredLatticeWithBounds[Label, Score, this.type](this) {
+      def filteringPredBounds(x : LatticeObject) = {
+        def optFeasible(p : Label => Boolean) : Left[LatticeObject, LatticeObject] = {
+          var curBest = x
+
+          var cont = true
+          while (cont) {
+            val succs = succ(curBest)
+            cont = false
+            while (succs.hasNext && !cont) {
+              val s = succs.next
+              if (p(getLabel(s))) {
+                curBest = s
+                cont = true
+              }
+            }
+          }
+
+          Left(curBest)
+        }
+
+        def optInfeasible(p : Label => Boolean) : Right[LatticeObject, LatticeObject] = {
+          var curBest = x
+
+          var cont = true
+          while (cont) {
+            val preds = pred(curBest)
+            cont = false
+            while (preds.hasNext && !cont) {
+              val s = preds.next
+              if (p(getLabel(s))) {
+                curBest = s
+                cont = true
+              }
+            }
+          }
+
+          Right(curBest)
+        }
+
+        bPred(getLabel(x), optFeasible _, optInfeasible _)
+      }
+
+      sanityCheck
+    }
+  }
+
+  /**
    * Construct the dependent product of a lattice with a function
    * from lattice objects to lattices.
    */
