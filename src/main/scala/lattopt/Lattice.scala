@@ -15,6 +15,18 @@ trait Lattice[Label] {
   def join(x: LatticeObject, y: LatticeObject): LatticeObject
   def meet(x: LatticeObject, y: LatticeObject): LatticeObject
 
+  def njoin(objs : LatticeObject*) : LatticeObject =
+    if (objs.isEmpty)
+      bottom
+    else
+      objs reduceLeft (join(_, _))
+
+  def nmeet(objs : LatticeObject*) : LatticeObject =
+    if (objs.isEmpty)
+      top
+    else
+      objs reduceLeft (meet(_, _))
+
   /** Compute the direct parents/successors of an object */
   def succ(x: LatticeObject): Iterator[LatticeObject]
   /** Compute the direct children/predecessors of an object */
