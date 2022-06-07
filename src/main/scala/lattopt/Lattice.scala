@@ -151,6 +151,15 @@ trait OptLattice[Label, Score] extends Lattice[Label] {
                         this, mapping, scoreOrder)
 
   /**
+   * Choose the score of objects as a function of the previous score
+   */
+  def mapScore[Score1](mapping : Score => Score1)
+                       (implicit scoreOrder : Ordering[Score1])
+                      : OptLattice[Label, Score1] =
+    new MapScoreLattice[Label, Score, Score1, this.type](
+                        this, mapping, scoreOrder)
+
+  /**
    * Filter out objects of the lattice by updating the
    * <code>isFeasible</code> method
    */

@@ -128,6 +128,33 @@ class ReScoredLattice[Label, Score, Score1, A <: OptLattice[Label, Score]]
 
 ////////////////////////////////////////////////////////////////////////////////
 
+class MapScoreLattice[Label, Score, Score1, A <: OptLattice[Label, Score]]
+                     (underlying1 : A,
+                      val mapping : Score => Score1,
+                      val scoreOrder : Ordering[Score1])
+      extends DelegatingOptLattice[Label, Score1, A](underlying1) {
+
+  def getLabel(x : LatticeObject) : Label =
+    underlying.getLabel(x)
+
+  def toScore(x : LatticeObject) : Score1 =
+    mapping(underlying.toScore(x))
+
+  override def withScore[Score2](mapping : Label => Score2)
+                                (implicit scoreOrder : Ordering[Score2])
+                               : OptLattice[Label, Score2] =
+    new ReScoredLattice[Label, Score, Score2, A](
+                        underlying, mapping, scoreOrder)
+
+  override def toString : String =
+    "MapScore(" + underlying.toString + ")"
+
+  sanityCheck
+
+}
+
+////////////////////////////////////////////////////////////////////////////////
+
 class FilteredLattice[Label, Score, A <: OptLattice[Label, Score]]
                      (underlying1 : A, val pred : Label => Boolean)
       extends ObjectFilteredLattice[Label, Score, A](underlying1) {
