@@ -115,7 +115,9 @@ class ProductLattice[LabelA, LabelB, ScoreA, ScoreB,
   def objectIterator : Iterator[LatticeObject] =
     for (x <- a.objectIterator; y <- b.objectIterator) yield (x, y)
 
-  def feasibleObjectIterator : Iterator[LatticeObject] = objectIterator
+  def feasibleObjectIterator : Iterator[LatticeObject] =
+    for (x <- a.feasibleObjectIterator; y <- b.feasibleObjectIterator)
+    yield (x, y)
 
   //////////////////////////////////////////////////////////////////////////////
 
