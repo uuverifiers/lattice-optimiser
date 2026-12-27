@@ -1,2 +1,3 @@
-# lattice-optimiser
-Optimisation on lattices - work in progress
+# A library for optimization problems on lattices.
+
+
