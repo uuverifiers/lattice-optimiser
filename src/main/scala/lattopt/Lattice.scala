@@ -312,7 +312,7 @@ trait OptLattice[Label, Score] extends Lattice[Label] {
   /**
    * Construct the product of two lattices.
    */
-  def *[Label1, Score1, That <: OptLattice[Label1, Score1]] (that : That)
+  def *[Label1, Score1] (that : OptLattice[Label1, Score1])
        : OptLattice[(Label, Label1), (Score, Score1)] =
     new ProductLattice(this, that)
 

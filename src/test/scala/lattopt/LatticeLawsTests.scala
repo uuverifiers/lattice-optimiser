@@ -1,0 +1,165 @@
+/**
+ * Copyright (c) 2026 Philipp Ruemmer. All rights reserved.
+ * 
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions are met:
+ * 
+ * * Redistributions of source code must retain the above copyright notice, this
+ *   list of conditions and the following disclaimer.
+ * 
+ * * Redistributions in binary form must reproduce the above copyright notice,
+ *   this list of conditions and the following disclaimer in the documentation
+ *   and/or other materials provided with the distribution.
+ * 
+ * * Neither the name of the authors nor the names of their
+ *   contributors may be used to endorse or promote products derived from
+ *   this software without specific prior written permission.
+ * 
+ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+ * AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+ * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+ * DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+ * FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+ * DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+ * SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+ * CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+ * OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+ * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ */
+
+package lattopt;
+
+import org.scalacheck.{Prop, Properties}
+
+import scala.collection.immutable.BitSet
+import scala.util.Random
+
+/**
+ * Run the generic lattice laws on instances of all lattice classes.
+ */
+object LatticeLawsTests extends Properties("LatticeLaws") {
+
+  import LatticeLaws._
+
+  private def opt[L, S](name : String)(l : => OptLattice[L, S]) =
+    include(optLaws(name, () => l))
+
+  /** Random downward-closed predicate: no conflict set is included */
+  private def conflicts(seed : Int, width : Int, num : Int) : BitSet => Boolean = {
+    val rand = new Random(seed)
+    val sets =
+      for (_ <- 0 until num)
+      yield BitSet((for (_ <- 0 to rand.nextInt(3)) yield rand.nextInt(width)) : _*)
+    bs => !(sets exists (_ subsetOf bs))
+  }
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Bit-sets and power-sets
+
+  opt("BitSet(0)")   (BitSetLattice(0))
+  opt("BitSet(1)")   (BitSetLattice(1))
+  opt("BitSet(5)")   (BitSetLattice(5))
+  opt("BitSet.inverted") (BitSetLattice.inverted(5))
+
+  opt("PowerSet.withScores")(
+    PowerSetLattice.withScores(List("a" -> 3, "b" -> 0, "c" -> 1, "d" -> 1)))
+  opt("PowerSet.invertedWithCosts")(
+    PowerSetLattice.invertedWithCosts(List("a" -> 3, "b" -> 0, "c" -> 1)))
+
+  opt("withScore")  (BitSetLattice(5) withScore (_.sum))
+  opt("mapScore")   (BitSetLattice(5) mapScore (_ / 2))
+  opt("map")        (BitSetLattice(5) map (_.size))
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Filters
+
+  for (seed <- 0 until 5) {
+    def p = conflicts(seed, 5, 4)
+    opt("filter" + seed)       (BitSetLattice(5) withScore (_.sum) filter p)
+    opt("cachedFilter" + seed) (BitSetLattice(5) withScore (_.sum) cachedFilter p)
+    opt("filterWithBounds" + seed) {
+      (BitSetLattice(5) withScore (_.sum)).filterWithBounds {
+        (bs, optFeasible, optInfeasible) =>
+          if (p(bs)) optFeasible(p) else optInfeasible(x => !p(x))
+      }
+    }
+    opt("nested filters" + seed)(
+      BitSetLattice(5) cachedFilter p filter conflicts(seed + 100, 5, 2))
+  }
+
+  opt("filterObjects") {
+    val l = BitSetLattice(5)
+    l filterObjects { x => l.getLabel(x).size <= 2 }
+  }
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Products
+
+  /** Random predicate on pairs in which all conflicts involve the second
+   *  component. Conflicts only in the first component currently lead to
+   *  an assertion failure: the inner filtered lattice then has an
+   *  infeasible bottom element, which is rejected by sanityCheck, even
+   *  though the product as a whole is well-defined. */
+  private def pairConflicts(seed : Int, num : Int) : (BitSet, BitSet) => Boolean = {
+    val rand = new Random(seed)
+    def randSet(size : Int) =
+      BitSet((for (_ <- 0 until size) yield rand.nextInt(3)) : _*)
+    val sets =
+      for (_ <- 0 until num)
+      yield (randSet(rand.nextInt(3)), randSet(1 + rand.nextInt(2)))
+    (x, y) => !(sets exists { case (s, t) => (s subsetOf x) && (t subsetOf y) })
+  }
+
+  for (seed <- 0 until 5) {
+    opt("product" + seed)(
+      // the type arguments of * can currently not be inferred
+      (BitSetLattice(3) filter conflicts(seed, 3, 2)) *
+      (BitSetLattice(3) cachedFilter conflicts(seed + 50, 3, 2)))
+
+    opt("dependent product" + seed) {
+      val p = pairConflicts(seed, 4)
+      for (x <- BitSetLattice(3); y <- BitSetLattice(3); if p(x, y))
+      yield (x, y)
+    }
+
+    opt("dependent product, both filtered" + seed) {
+      val p = pairConflicts(seed + 100, 3)
+      (BitSetLattice(3) filter conflicts(seed + 50, 3, 1)) flatMap { x =>
+        BitSetLattice(3) cachedFilter { y => p(x, y) }
+      }
+    }
+  }
+
+  opt("nested dependent product")(
+    for (x <- BitSetLattice(2); y <- BitSetLattice(2); z <- BitSetLattice(2);
+         if z.isEmpty || x.size + y.size + z.size <= 3)
+    yield (x, y, z))
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Lattices that are not OptLattices
+
+  private def allObjects(l : Lattice[_]) : Seq[Any] = l.objectIterator.toSeq
+
+  for ((name, laws) <- List(
+         ("order", orderLaws[Lattice[BitSet]] _),
+         ("intermediate", intermediateLaws[Lattice[BitSet]] _)))
+    include(laws("InvertedLattice", () =>
+      new InvertedLattice[BitSet, OptLattice[BitSet, Int]](BitSetLattice(4)))(
+      allObjects _))
+
+  // IntervalLattice is work in progress: objectIterator and intermediate
+  // are not implemented. The range has to contain at least two points,
+  // since pred currently omits the empty interval for ranges [n, n].
+  private def intervals(lower : Int, upper : Int) : Seq[Any] = {
+    val points = for (n <- lower to upper) yield Some(BigInt(n))
+    val none   = None : Option[BigInt]
+    List((Some(BigInt(1)), Some(BigInt(0))), (none, none)) ++
+    (for (p <- points; i <- List((p, none), (none, p))) yield i) ++
+    (for (p <- points; q <- points; if p.get <= q.get) yield (p, q))
+  }
+
+  for ((l, u) <- List((2, 3), (2, 5), (-2, 1)))
+    include(orderLaws("IntervalLattice(" + l + "," + u + ")",
+                      () => IntervalLattice(l, u))(_ => intervals(l, u)))
+
+}
