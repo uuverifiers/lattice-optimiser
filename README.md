@@ -65,7 +65,7 @@ newer. The library supports Scala 2.11 (the default), 2.12, and 2.13.
     sbt +compile   # compile with all versions
     sbt run        # print some example lattices
 
-The library is not available from a public repository. To use it in another
+The library is not yet available from a public repository. To use it in another
 project on the same machine, run `sbt +publishLocal`, which publishes it for all
 supported Scala versions, and add the following line to the `build.sbt` of that
 project:
@@ -74,7 +74,7 @@ project:
 
 ### Use from Scala 3
 
-The library is not compiled with Scala 3 itself, but Scala 3 applications can use
+The library is not written or compiled with Scala 3 itself, but Scala 3 applications can use
 the version for Scala 2.13:
 
     libraryDependencies +=
@@ -120,15 +120,15 @@ components:
 The scores and costs in `pairs` must not be negative, since the score is not
 monotone otherwise.
 
-There is also an `IntervalLattice`, which is unfinished and cannot be used with
+There is also an `IntervalLattice`, which is work in progress and cannot be used with
 the search algorithms yet.
 
 ### Minimisation
 
-Inverted lattices are used to search for minimal or cheapest sets. Their
-`bottom` is the set of all elements, and going up in the lattice means removing
-elements. For instance, the cheapest sets that contain an element of each of
-the given `groups`:
+Inverted lattices are used to search for minimal or cheapest sets. In an
+inverted powerset lattice, `bottom` is the set of all elements, and going up
+in the lattice means removing elements. For instance, the cheapest sets that
+contain an element of each of the given `groups`:
 
 ```scala
 val groups = List(Set('a', 'b'), Set('b', 'c'), Set('c', 'd'))
@@ -157,7 +157,7 @@ val cheapest =
 | `a * b` | product of two lattices, with pairs as labels |
 | `a flatMap f` | product in which the second lattice can depend on the label chosen in the first one |
 
-All operations return a new lattice, and leave the original one unchanged.
+All operations return a new lattice and leave the original one unchanged.
 
 The score of a product is the pair of the two scores, compared
 lexicographically. To optimise the sum instead, use `mapScore`:
@@ -167,9 +167,9 @@ val product = BitSetLattice(4) * BitSetLattice(6)
 val summed  = product mapScore { case (s1, s2) => s1 + s2 }
 ```
 
-In `a flatMap f`, the lattices returned by `f` can differ in their labels,
+In `lat flatMap f`, the lattices returned by `f` can differ in their labels,
 scores, and feasible objects, but they need to have the same underlying
-objects and order. The result of `f` is cached, so `f` has to be a function of
+objects and order. The result of `f` is cached, so `f` has to be a pure function of
 its argument only.
 
 ### For-comprehensions
