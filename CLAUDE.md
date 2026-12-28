@@ -64,15 +64,11 @@ benchmark results from before and after the change, on the same machine:
 
 Remove entries once they are done or have been turned into GitHub issues.
 
-1. `DependentProductLattice` calls `bFun` again for each query, so that a
-   `cachedFilter` inside of `flatMap` loses its cache. In an experiment, an
-   unbounded cache for `bFun` saved about 65% of the predicate calls on the
-   `network` benchmark with `inner-cached`. To be decided: the size limit.
-2. `for (x <- A; y <- B; if p(x, y)) yield ...` fails with an assertion error
+1. `for (x <- A; y <- B; if p(x, y)) yield ...` fails with an assertion error
    if `p` is false for some `x` and the bottom element of `B`, because
    `sanityCheck` rejects the inner lattice. To be decided: whether to allow an
    infeasible bottom only in `flatMap`, or for all filtered lattices.
-3. `IntervalLattice` is unfinished:
+2. `IntervalLattice` is unfinished:
    - `objectIterator` and `intermediate` are not implemented, and `pred` omits
      the bottom element for ranges with only one point.
    - It is not an `OptLattice`. `Algorithms.estimateIncomparableNum` will need
