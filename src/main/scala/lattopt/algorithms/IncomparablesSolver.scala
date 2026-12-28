@@ -109,10 +109,10 @@ class IncomparablesSolver[A <: OptLattice[_, _], LatticeObject]
     } else {
       val it = incompFeasibles(currentLowerBound, comps(n))
       if (it.hasNext) {
-        var obj = it.next
+        var obj = it.next()
         var res = solve(obj, n + 1)
         while (res.isEmpty && it.hasNext) {
-          obj = it.next
+          obj = it.next()
           res = solve(obj, n + 1)
         }
 
