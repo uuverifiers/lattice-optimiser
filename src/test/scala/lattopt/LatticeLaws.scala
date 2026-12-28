@@ -156,9 +156,14 @@ object LatticeLaws {
       }
     }
 
-  /** Laws of optimisation lattices, including the search algorithms */
+  /**
+   * Laws of optimisation lattices, including the search algorithms. The
+   * flag <code>empty</code> tells whether the lattice is supposed to have no
+   * feasible objects.
+   */
   def optLaws[Label, Score](name : String,
-                            mk : () => OptLattice[Label, Score]) : Properties =
+                            mk : () => OptLattice[Label, Score],
+                            empty : Boolean = false) : Properties =
     new Properties(name) {
       type L = OptLattice[Label, Score]
 
@@ -169,8 +174,8 @@ object LatticeLaws {
         val l  = mk()
         val os = l.objectIterator.toIndexedSeq
         noViolation(
-          (for (x <- Iterator(l.bottom); if !l.isFeasible(x))
-           yield "bottom is infeasible") ++
+          (for (x <- Iterator(l.bottom); if l.isFeasible(x) == empty)
+           yield "bottom is " + (if (empty) "feasible" else "infeasible")) ++
           (for (x <- os.iterator; y <- os.iterator;
                 if l.latticeOrder.lteq(x, y) &&
                    l.isFeasible(y) && !l.isFeasible(x))
