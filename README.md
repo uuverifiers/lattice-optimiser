@@ -59,14 +59,16 @@ first one is optimal.
 ## Installation
 
 Building the library requires [sbt](https://www.scala-sbt.org) and JDK 17 or
-newer. The library is written in Scala 2.11.
+newer. The library supports Scala 2.11 (the default), 2.12, and 2.13.
 
-    sbt compile
-    sbt run        # prints some example lattices
+    sbt compile    # compile with Scala 2.11
+    sbt +compile   # compile with all versions
+    sbt run        # print some example lattices
 
 The library is not available from a public repository. To use it in another
-project on the same machine, run `sbt publishLocal`, and add the following
-line to the `build.sbt` of that project:
+project on the same machine, run `sbt +publishLocal`, which publishes it for all
+supported Scala versions, and add the following line to the `build.sbt` of that
+project:
 
     libraryDependencies += "lattopt" %% "lattopt" % "0.1"
 
@@ -159,8 +161,8 @@ its argument only.
 
 ### For-comprehensions
 
-Since lattices provide `map`, `flatMap`, and `filter`, they can be written as
-for-comprehensions:
+Since lattices provide `map`, `flatMap`, and `withFilter` (which is the same as
+`filter`), they can be written as for-comprehensions:
 
 ```scala
 val pairs =
@@ -263,7 +265,8 @@ The code is organised in three packages:
 
 ### Tests
 
-    sbt testFull                              # run all tests
+    sbt testFull                              # run all tests with Scala 2.11
+    sbt +testFull                             # run all tests with all versions
     sbt "testOnly lattopt.LatticeLawsTests"   # run one test class
 
 `LatticeLaws` contains exhaustive checks of the contracts of `Lattice` and
