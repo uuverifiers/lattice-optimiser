@@ -29,7 +29,9 @@
 
 package lattopt;
 
+import lattopt.algorithms._
 import lattopt.lattices._
+import lattopt.util._
 
 import scala.collection.immutable.BitSet
 
@@ -46,7 +48,7 @@ object DependentProductLatticeTests extends Properties("DependentProductLattice"
     lattice1.getLabel(lattice1.top)._3 == 10 &&
     lattice1.isFeasible(lattice1.bottom) &&
     !lattice1.isFeasible(lattice1.top) && {
-      val lb = (lattice1 succ lattice1.bottom).next
+      val lb = (lattice1 succ lattice1.bottom).next()
       (lattice1 succ lb) forall {
         comp =>
         val incomps = lattice1.incomparableFeasibleObjects(lb, comp).toList
@@ -77,6 +79,66 @@ object DependentProductLatticeTests extends Properties("DependentProductLattice"
     val incomps = lattice1.incomparableFeasibleObjects(lb, comp).toList
 
     incomps.isEmpty
+  }
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Caching of the inner lattices
+
+  /** Dependent product with a cached inner filter; the given functions are
+   *  called for every evaluation of <code>bFun</code> and of the predicate */
+  private def cachedInner(widthA : Int, widthB : Int)
+                         (onBFun : BitSet => Unit)
+                         (onPred : (BitSet, BitSet) => Unit) =
+    BitSetLattice(widthA) flatMap { x =>
+      onBFun(x)
+      BitSetLattice(widthB) cachedFilter { y =>
+        onPred(x, y)
+        (x & y).size <= 1
+      } map { y => (x, y) }
+    }
+
+  property("inner caches are preserved between queries") = {
+    var evaluated = List[(BitSet, BitSet)]()
+    val lattice = cachedInner(4, 4)(_ => ()) {
+      (x, y) => evaluated = (x, y) :: evaluated }
+
+    def query = lattice.objectIterator.toList map {
+      x => (lattice.isFeasible(x), lattice.feasibleMax(x).isDefined) }
+
+    val first = query
+    val num   = evaluated.size
+
+    query == first && evaluated.size == num &&
+    evaluated.distinct.size == evaluated.size
+  }
+
+  property("search does not repeat inner predicate calls") = {
+    implicit val randomData = new SeededRandomDataSource(1)
+    var evaluated = List[(BitSet, BitSet)]()
+    val lattice = cachedInner(4, 4)(_ => ()) {
+      (x, y) => evaluated = (x, y) :: evaluated }
+
+    !Algorithms.maximalFeasibleObjects(lattice)(lattice.bottom).isEmpty &&
+    evaluated.distinct.size == evaluated.size
+  }
+
+  property("dropping inner lattices") = {
+    val limit = DependentProductLattice.BLatticeCacheSize
+    val width = (Iterator from 1 find { n => (1 << n) > limit }).get
+    var bFuns = 0
+    val lattice = cachedInner(width, 2)(_ => bFuns = bFuns + 1)((_, _) => ())
+
+    def correct = lattice.objectIterator forall { obj =>
+      val (x, y) = lattice getLabel obj
+      lattice.isFeasible(obj) == ((x & y).size <= 1)
+    }
+
+    correct && {
+      // the lattice belonging to the first A-object has been dropped
+      val before = bFuns
+      lattice isFeasible lattice.objectIterator.next()
+      bFuns == before + 1
+    } && correct
   }
 
 }

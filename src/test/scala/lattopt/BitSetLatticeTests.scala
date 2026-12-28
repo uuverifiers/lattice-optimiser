@@ -44,14 +44,14 @@ object BitSetLatticeTests extends Properties("BitSetLattice") {
     assert(lattice2.getLabel(x) == 0)
 
     while (lattice2.succ(x).hasNext) {
-      x = lattice2.succ(x).next
+      x = lattice2.succ(x).next()
       assert((0 until 256) contains lattice2.getLabel(x))
     }
 
     assert(x == lattice2.top && lattice2.getLabel(x) == 255)
 
     while (lattice2.pred(x).hasNext)
-      x = lattice2.pred(x).next
+      x = lattice2.pred(x).next()
 
     x == lattice2.bottom
   }
@@ -61,7 +61,7 @@ object BitSetLatticeTests extends Properties("BitSetLattice") {
 
     var x = lattice.bottom
     while (lattice.succ(x).hasNext)
-      x = lattice.succ(x).next
+      x = lattice.succ(x).next()
 
     lattice.getLabel(x) == lattice.bottom
   }

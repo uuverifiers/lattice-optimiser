@@ -6,14 +6,15 @@ https://philipp.ruemmer.org/publications/optimizingHorn2016.pdf
 
 ## Commands
 
-The build uses sbt 2, which needs JDK 17 or newer. The library itself is
-written in Scala 2.11.
+The build uses sbt 2, which needs JDK 17 or newer. The library is compiled with
+Scala 2.11 (the default), 2.12, and 2.13, and has to work with all of them.
 
     sbt Test/compile
-    sbt testFull                              # run all tests
+    sbt testFull                              # run all tests with Scala 2.11
+    sbt +testFull                             # run all tests with all versions
     sbt "testOnly lattopt.LatticeLawsTests"   # run one test class
 
-In sbt 2, `sbt test` skips tests with cached results; use `testFull` before
+In sbt 2, `sbt test` skips tests with cached results; use `+testFull` before
 reporting that all tests pass. Use a time limit when running tests: errors in
 the search algorithms or in caches can lead to non-termination.
 
@@ -64,15 +65,11 @@ benchmark results from before and after the change, on the same machine:
 
 Remove entries once they are done or have been turned into GitHub issues.
 
-1. `DependentProductLattice` calls `bFun` again for each query, so that a
-   `cachedFilter` inside of `flatMap` loses its cache. In an experiment, an
-   unbounded cache for `bFun` saved about 65% of the predicate calls on the
-   `network` benchmark with `inner-cached`. To be decided: the size limit.
-2. `for (x <- A; y <- B; if p(x, y)) yield ...` fails with an assertion error
+1. `for (x <- A; y <- B; if p(x, y)) yield ...` fails with an assertion error
    if `p` is false for some `x` and the bottom element of `B`, because
    `sanityCheck` rejects the inner lattice. To be decided: whether to allow an
    infeasible bottom only in `flatMap`, or for all filtered lattices.
-3. `IntervalLattice` is unfinished:
+2. `IntervalLattice` is unfinished:
    - `objectIterator` and `intermediate` are not implemented, and `pred` omits
      the bottom element for ranges with only one point.
    - It is not an `OptLattice`. `Algorithms.estimateIncomparableNum` will need

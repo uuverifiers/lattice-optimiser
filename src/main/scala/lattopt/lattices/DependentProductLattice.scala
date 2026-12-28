@@ -31,10 +31,25 @@ package lattopt.lattices;
 
 import lattopt.util.{RandomDataSource, Util}
 
+import java.util.{LinkedHashMap => JLinkedHashMap, Map => JMap}
+
+object DependentProductLattice {
+
+  /**
+   * The number of B-lattices that are kept by a dependent product. When the
+   * limit is exceeded, the least recently used lattice is dropped.
+   */
+  private[lattopt] val BLatticeCacheSize = 65536
+
+}
+
 /**
  * Products in which the second component can depend on the first
  * component. This class is used to implement the <code>flatMap</code>
- * method.
+ * method. The lattices produced by <code>bFun</code> are cached, so that
+ * caches inside of those lattices are preserved between queries;
+ * <code>bFun</code> therefore has to be a function of its argument only.
+ * Note that the class is not thread-safe.
  */
 class DependentProductLattice[LabelA, LabelB, ScoreA, ScoreB,
                               A <: OptLattice[LabelA, ScoreA],
@@ -42,14 +57,36 @@ class DependentProductLattice[LabelA, LabelB, ScoreA, ScoreB,
                              (val a : A, val bFun : LabelA => B)
       extends OptLattice[LabelB, (ScoreA, ScoreB)] {
 
+  import DependentProductLattice.BLatticeCacheSize
+
+  // has to be initialised before the first call to bLattice
+  private val bLattices =
+    new JLinkedHashMap[a.LatticeObject, B](16, 0.75f, true) {
+      override def removeEldestEntry(e : JMap.Entry[a.LatticeObject, B]) =
+        size > BLatticeCacheSize
+    }
+
+  /**
+   * The B-lattice belonging to an A-object.
+   */
+  private def bLattice(x : a.LatticeObject) : B =
+    bLattices get x match {
+      case null => {
+        val b = bFun(a.getLabel(x))
+        bLattices.put(x, b)
+        b
+      }
+      case b => b
+    }
+
   /**
    * Depending on the chosen A-object, the B-object might have different
    * feasibility and label functions; but the underlying B-lattice needs to
    * have the same shape regardless of the A-object, and it needs to have
    * the same score order.
    */
-  val bBaseLattice : Lattice[LabelB] = bFun(a.getLabel(a.bottom))
-  val bScoreOrder : Ordering[ScoreB] = bFun(a.getLabel(a.bottom)).scoreOrder
+  val bBaseLattice : Lattice[LabelB] = bLattice(a.bottom)
+  val bScoreOrder : Ordering[ScoreB] = bLattice(a.bottom).scoreOrder
   type BBaseObject = bBaseLattice.LatticeObject
 
   type LatticeObject = (a.LatticeObject, BBaseObject)
@@ -62,10 +99,10 @@ class DependentProductLattice[LabelA, LabelB, ScoreA, ScoreB,
   override def toString =
     "" + a + ".flatMap(x => " + bBaseLattice + ")"
 
-  protected override def sanityCheck {
+  protected override def sanityCheck : Unit = {
     super.sanityCheck
-    assert(bBaseLattice.bottom == bFun(a.getLabel(a.top)).bottom &&
-           bBaseLattice.top    == bFun(a.getLabel(a.top)).top)
+    assert(bBaseLattice.bottom == bLattice(a.top).bottom &&
+           bBaseLattice.top    == bLattice(a.top).top)
   }
 
   def nodeCount : BigInt = a.nodeCount * bBaseLattice.nodeCount
@@ -119,7 +156,7 @@ class DependentProductLattice[LabelA, LabelB, ScoreA, ScoreB,
      
   def isFeasible(x: LatticeObject) =
     a.isFeasible(x._1) && {
-      val b = bFun(a.getLabel(x._1))
+      val b = bLattice(x._1)
       b.isFeasible(cb(b)(x._2))
     }
 
@@ -129,12 +166,12 @@ class DependentProductLattice[LabelA, LabelB, ScoreA, ScoreB,
       case None =>
         None
       case Some(m1) => {
-        val b = bFun(a.getLabel(m1))
+        val b = bLattice(m1)
         (b feasibleMax cb(b)(x._2)) match {
           case Some(m2) =>
             Some((m1, cB(m2)))
           case None if m1 != x._1 => {
-            val b2 = bFun(a.getLabel(x._1))
+            val b2 = bLattice(x._1)
             for (m2 <- b2 feasibleMax cb(b2)(x._2))
             yield (x._1, cB(m2))
           }
@@ -145,12 +182,12 @@ class DependentProductLattice[LabelA, LabelB, ScoreA, ScoreB,
     }
  
   def toScore(x : LatticeObject) = {
-    val b = bFun(a.getLabel(x._1))
+    val b = bLattice(x._1)
     (a.toScore(x._1), b.toScore(cb(b)(x._2)))
   }
     
   def getLabel(x : LatticeObject) = {
-    val b = bFun(a.getLabel(x._1))
+    val b = bLattice(x._1)
     b.getLabel(cb(b)(x._2))
   }
 
@@ -160,13 +197,13 @@ class DependentProductLattice[LabelA, LabelB, ScoreA, ScoreB,
 
   def feasibleObjectIterator : Iterator[LatticeObject] =
     for (x <- a.feasibleObjectIterator;
-         y <- bFun(a.getLabel(x)).feasibleObjectIterator)
+         y <- bLattice(x).feasibleObjectIterator)
     yield (x, cB(y))
 
   def oneStepDifference(lower : LatticeObject,
                         upper : LatticeObject) : Option[LatticeObject] =
     if (lower._1 == upper._1) {
-      val b = bFun(a.getLabel(lower._1))
+      val b = bLattice(lower._1)
       for (x <- b.oneStepDifference(cb(b)(lower._2), cb(b)(upper._2)))
       yield (a.top, cB(x))
     } else if (lower._2 == upper._2) {
@@ -191,7 +228,7 @@ class DependentProductLattice[LabelA, LabelB, ScoreA, ScoreB,
       val (lowerBound1, lowerBound2) = lowerBound
       val (comp1,       comp2)       = comp
 
-      val b = bFun(a.getLabel(lowerBound1))
+      val b = bLattice(lowerBound1)
 
       val lowerBound2_b = cb(b)(lowerBound2)
       val comp2_b       = cb(b)(comp2)
@@ -232,7 +269,7 @@ class DependentProductLattice[LabelA, LabelB, ScoreA, ScoreB,
       (for (x <- allIncompRight)
        yield (lowerBound1, cB(x))) ++
       (for (x <- allIncompLeft;
-            b = bFun(a.getLabel(x));
+            b = bLattice(x);
             if b isFeasible cb(b)(lowerBound2))
        yield (x, lowerBound2))
 
