@@ -4,7 +4,8 @@
 
 ## Tests
 
-`sbt test` runs all tests. `LatticeLaws` contains exhaustive checks of the
+Building the library requires sbt and JDK 17 or newer. `sbt testFull` runs all
+tests. `LatticeLaws` contains exhaustive checks of the
 contracts of `Lattice` and `OptLattice` and of the search algorithms; new
 lattices should be added to `LatticeLawsTests`.
 
