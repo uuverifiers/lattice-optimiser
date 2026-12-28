@@ -52,6 +52,11 @@ class DependentProductLattice[LabelA, LabelB, ScoreA, ScoreB,
 
   type LatticeObject = (a.LatticeObject, BBaseObject)
 
+  private def cB(x : Any) : BBaseObject =
+    x.asInstanceOf[BBaseObject]
+  private def cb(b : B)(x : Any) : b.LatticeObject =
+    x.asInstanceOf[b.LatticeObject]
+
   override def toString =
     "" + a + ".flatMap(x => " + bBaseLattice + ")"
 
@@ -113,7 +118,7 @@ class DependentProductLattice[LabelA, LabelB, ScoreA, ScoreB,
   def isFeasible(x: LatticeObject) =
     a.isFeasible(x._1) && {
       val b = bFun(a.getLabel(x._1))
-      b.isFeasible(x._2.asInstanceOf[b.LatticeObject])
+      b.isFeasible(cb(b)(x._2))
     }
 
   // TODO: improve
@@ -123,13 +128,13 @@ class DependentProductLattice[LabelA, LabelB, ScoreA, ScoreB,
         None
       case Some(m1) => {
         val b = bFun(a.getLabel(m1))
-        (b feasibleMax x._2.asInstanceOf[b.LatticeObject]) match {
+        (b feasibleMax cb(b)(x._2)) match {
           case Some(m2) =>
-            Some((m1, m2.asInstanceOf[BBaseObject]))
+            Some((m1, cB(m2)))
           case None if m1 != x._1 => {
             val b2 = bFun(a.getLabel(x._1))
-            for (m2 <- b2 feasibleMax x._2.asInstanceOf[b2.LatticeObject])
-            yield (x._1, m2.asInstanceOf[BBaseObject])
+            for (m2 <- b2 feasibleMax cb(b2)(x._2))
+            yield (x._1, cB(m2))
           }
           case None =>
             None
@@ -139,12 +144,12 @@ class DependentProductLattice[LabelA, LabelB, ScoreA, ScoreB,
  
   def toScore(x : LatticeObject) = {
     val b = bFun(a.getLabel(x._1))
-    (a.toScore(x._1), b.toScore(x._2.asInstanceOf[b.LatticeObject]))
+    (a.toScore(x._1), b.toScore(cb(b)(x._2)))
   }
     
   def getLabel(x : LatticeObject) = {
     val b = bFun(a.getLabel(x._1))
-    b.getLabel(x._2.asInstanceOf[b.LatticeObject])
+    b.getLabel(cb(b)(x._2))
   }
 
   def objectIterator : Iterator[LatticeObject] =
@@ -154,15 +159,14 @@ class DependentProductLattice[LabelA, LabelB, ScoreA, ScoreB,
   def feasibleObjectIterator : Iterator[LatticeObject] =
     for (x <- a.feasibleObjectIterator;
          y <- bFun(a.getLabel(x)).feasibleObjectIterator)
-    yield (x, y.asInstanceOf[BBaseObject])
+    yield (x, cB(y))
 
   def oneStepDifference(lower : LatticeObject,
                         upper : LatticeObject) : Option[LatticeObject] =
     if (lower._1 == upper._1) {
       val b = bFun(a.getLabel(lower._1))
-      for (x <- b.oneStepDifference(lower._2.asInstanceOf[b.LatticeObject],
-                                    upper._2.asInstanceOf[b.LatticeObject]))
-      yield (a.top, x.asInstanceOf[BBaseObject])
+      for (x <- b.oneStepDifference(cb(b)(lower._2), cb(b)(upper._2)))
+      yield (a.top, cB(x))
     } else if (lower._2 == upper._2) {
       for (x <- a.oneStepDifference(lower._1, upper._1))
       yield (x, bBaseLattice.top)
@@ -187,8 +191,8 @@ class DependentProductLattice[LabelA, LabelB, ScoreA, ScoreB,
 
       val b = bFun(a.getLabel(lowerBound1))
 
-      val lowerBound2_b = lowerBound2.asInstanceOf[b.LatticeObject]
-      val comp2_b       = comp2.asInstanceOf[b.LatticeObject]
+      val lowerBound2_b = cb(b)(lowerBound2)
+      val comp2_b       = cb(b)(comp2)
 
       val incompLeft    = a.incomparableFeasibleObjects(lowerBound1, comp1)
       val incompRight   = b.incomparableFeasibleObjects(lowerBound2_b, comp2_b)
@@ -224,10 +228,10 @@ class DependentProductLattice[LabelA, LabelB, ScoreA, ScoreB,
         }
   
       (for (x <- allIncompRight)
-       yield (lowerBound1, x.asInstanceOf[BBaseObject])) ++
+       yield (lowerBound1, cB(x))) ++
       (for (x <- allIncompLeft;
             b = bFun(a.getLabel(x));
-            if b isFeasible lowerBound2.asInstanceOf[b.LatticeObject])
+            if b isFeasible cb(b)(lowerBound2))
        yield (x, lowerBound2))
 
     } else {

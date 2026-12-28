@@ -45,7 +45,8 @@ object PredicateCache {
  * A class for caching the results of a monotonically increasing
  * predicate on some lattice. The class minimises the number of calls
  * to the <code>predicate</code> method by storing bounds on the
- * objects for which the predicate is true/false.
+ * objects for which the predicate is true/false. Note that the class is not
+ * thread-safe.
  * 
  * TODO: optimise the class using decision trees.
  */
