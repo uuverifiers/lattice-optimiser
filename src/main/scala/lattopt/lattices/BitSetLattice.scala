@@ -29,7 +29,7 @@
 
 package lattopt.lattices;
 
-import lattopt.util.RandomDataSource
+import lattopt.util.{BitSetOps, RandomDataSource}
 
 import scala.collection.immutable.BitSet
 import scala.collection.mutable.{BitSet => MBitSet}
@@ -96,14 +96,14 @@ class BitSetLattice private (val width : Int) extends OptLattice[BitSet, Int] {
 
   val latticeOrder  = new PartialOrdering[BitSet] {
     def tryCompare(x: BitSet, y: BitSet) =
-      (x subsetOf y, y subsetOf x) match {
+      (BitSetOps.subsetOf(x, y), BitSetOps.subsetOf(y, x)) match {
         case (true,  true)  => Some(0)
         case (false, true)  => Some(1)
         case (true,  false) => Some(-1)
         case (false, false) => None
       }
     def lteq(x: BitSet, y: BitSet) =
-      x subsetOf y
+      BitSetOps.subsetOf(x, y)
   }
 
   val scoreOrder = Ordering.Int
