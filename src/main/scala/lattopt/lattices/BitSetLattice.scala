@@ -166,7 +166,7 @@ class BitSetLattice private (val width : Int) extends OptLattice[BitSet, Int] {
   def objectIterator : Iterator[LatticeObject] = new Iterator[BitSet] {
     private val cur = new MBitSet
     def hasNext = !cur(width)
-    def next = {
+    def next() = {
       val r = cur.toImmutable
       var n = 0
       while (cur(n)) {

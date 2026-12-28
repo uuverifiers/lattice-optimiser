@@ -50,7 +50,7 @@ object Main extends App {
       BitSet(1, 2).asInstanceOf[lattice1.LatticeObject]).toList)
   }
 
-  println
+  println()
 
   {
     println("Lattice test 2")

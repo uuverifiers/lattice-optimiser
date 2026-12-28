@@ -99,7 +99,7 @@ class DependentProductLattice[LabelA, LabelB, ScoreA, ScoreB,
   override def toString =
     "" + a + ".flatMap(x => " + bBaseLattice + ")"
 
-  protected override def sanityCheck {
+  protected override def sanityCheck : Unit = {
     super.sanityCheck
     assert(bBaseLattice.bottom == bLattice(a.top).bottom &&
            bBaseLattice.top    == bLattice(a.top).top)

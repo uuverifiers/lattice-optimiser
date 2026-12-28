@@ -93,7 +93,7 @@ trait Lattice[Label] {
   def objectIterator : Iterator[LatticeObject]
 
   /** Check whether the lattice is well-defined **/
-  protected def sanityCheck {
+  protected def sanityCheck : Unit = {
     assert(latticeOrder.gteq(top, bottom))
   }
 }
@@ -125,7 +125,7 @@ trait OptLattice[Label, Score] extends Lattice[Label] {
   def feasibleMax(x : LatticeObject) : Option[LatticeObject]
 
   /** Check whether the lattice is well-defined **/
-  protected override def sanityCheck {
+  protected override def sanityCheck : Unit = {
     super.sanityCheck
     assert(isFeasible(bottom))
     assert(scoreOrder.lteq(toScore(bottom), toScore(top)))
@@ -198,6 +198,13 @@ trait OptLattice[Label, Score] extends Lattice[Label] {
     new FilteredLattice(this, pred)
 
   /**
+   * Same as <code>filter</code>. This method is needed to use
+   * <code>if</code> in for-comprehensions, starting with Scala 2.12
+   */
+  def withFilter(pred : Label => Boolean) : OptLattice[Label, Score] =
+    filter(pred)
+
+  /**
    * Filter out objects of the lattice by updating the
    * <code>isFeasible</code> method
    */
@@ -265,7 +272,7 @@ trait OptLattice[Label, Score] extends Lattice[Label] {
             val succs = succ(curBest)
             cont = false
             while (succs.hasNext && !cont) {
-              val s = succs.next
+              val s = succs.next()
               if (p(getLabel(s))) {
                 curBest = s
                 cont = true
@@ -284,7 +291,7 @@ trait OptLattice[Label, Score] extends Lattice[Label] {
             val preds = pred(curBest)
             cont = false
             while (preds.hasNext && !cont) {
-              val s = preds.next
+              val s = preds.next()
               if (p(getLabel(s))) {
                 curBest = s
                 cont = true

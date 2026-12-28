@@ -6,14 +6,15 @@ https://philipp.ruemmer.org/publications/optimizingHorn2016.pdf
 
 ## Commands
 
-The build uses sbt 2, which needs JDK 17 or newer. The library itself is
-written in Scala 2.11.
+The build uses sbt 2, which needs JDK 17 or newer. The library is compiled with
+Scala 2.11 (the default), 2.12, and 2.13, and has to work with all of them.
 
     sbt Test/compile
-    sbt testFull                              # run all tests
+    sbt testFull                              # run all tests with Scala 2.11
+    sbt +testFull                             # run all tests with all versions
     sbt "testOnly lattopt.LatticeLawsTests"   # run one test class
 
-In sbt 2, `sbt test` skips tests with cached results; use `testFull` before
+In sbt 2, `sbt test` skips tests with cached results; use `+testFull` before
 reporting that all tests pass. Use a time limit when running tests: errors in
 the search algorithms or in caches can lead to non-termination.
 

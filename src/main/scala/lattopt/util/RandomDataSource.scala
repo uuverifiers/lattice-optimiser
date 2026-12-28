@@ -106,8 +106,8 @@ class SeededRandomDataSource(seed : Int) extends RandomDataSource {
   private val rand = new Random (seed)
 
   def isRandom : Boolean = true
-  def nextBoolean : Boolean = rand.nextBoolean
-  def nextInt : Int = rand.nextInt
+  def nextBoolean : Boolean = rand.nextBoolean()
+  def nextInt : Int = rand.nextInt()
   def nextInt(bound : Int) : Int = rand nextInt bound
-  def nextDouble : Double = rand.nextDouble
+  def nextDouble : Double = rand.nextDouble()
 }
