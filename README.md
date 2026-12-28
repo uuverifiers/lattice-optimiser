@@ -9,9 +9,14 @@ a feasibility predicate, and an objective function, the library can
   in common.
 
 Many problems have this shape: MaxSAT and MaxSMT, minimal hitting sets, or
-finding the smallest change that repairs a program. The library was developed
-for optimising Horn solvers, in which one feasibility check can be a call to a
-solver. The search algorithms are therefore designed to need few such checks.
+finding the smallest change that repairs a program. Among others, the
+library was developed for optimising Horn solvers, in which one feasibility check
+can be a call to a solver. The search algorithms are therefore designed to need
+few such checks.
+
+The library provides a monadic interface for constructing lattices: complex
+lattices are built from simple ones using `map`, `flatMap`, and `filter`, or
+equivalently using [for-comprehensions](#for-comprehensions).
 
 The library is work in progress, and interfaces can still change.
 
