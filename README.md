@@ -72,6 +72,19 @@ project:
 
     libraryDependencies += "lattopt" %% "lattopt" % "0.1"
 
+### Use from Scala 3
+
+The library is not compiled with Scala 3 itself, but Scala 3 applications can use
+the version for Scala 2.13:
+
+    libraryDependencies +=
+      ("lattopt" %% "lattopt" % "0.1").cross(CrossVersion.for3Use2_13)
+
+In Scala 3, a lattice has to be stored in a `val` before calling
+`filterWithBounds` or `filterObjectsWithBounds` on it, as in the
+[example below](#expensive-feasibility-checks). Otherwise, the compiler reports a
+type error.
+
 ## Concepts
 
 An `OptLattice[Label, Score]` is a finite lattice with the following additional
@@ -240,8 +253,10 @@ the first violated pair is the explanation:
 ```scala
 val conflicts = List(Set(0, 1), Set(2, 3), Set(4, 5))
 
+val subsets = PowerSetLattice(0 until 6)
+
 val compatible =
-  PowerSetLattice(0 until 6) filterWithBounds {
+  subsets filterWithBounds {
     (s, optFeasible, optInfeasible) =>
       conflicts find { c => c subsetOf s } match {
         case None    => optFeasible(_ => false)   // no better bound known
