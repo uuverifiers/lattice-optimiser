@@ -27,7 +27,9 @@
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-package lattopt;
+package lattopt.lattices;
+
+import lattopt.util.{RandomDataSource, Util}
 
 class ProductLattice[LabelA, LabelB, ScoreA, ScoreB,
                      A <: OptLattice[LabelA, ScoreA],

@@ -29,6 +29,8 @@
 
 package lattopt;
 
+import lattopt.lattices._
+
 import org.scalacheck.Properties
 
 object PowerSetLatticeTests extends Properties("PowerSetLattice") {

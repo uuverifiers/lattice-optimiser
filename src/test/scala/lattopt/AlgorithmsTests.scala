@@ -29,6 +29,10 @@
 
 package lattopt;
 
+import lattopt.lattices._
+import lattopt.algorithms._
+import lattopt.util.SeededRandomDataSource
+
 import org.scalacheck.Properties
 
 object AlgorithmsTests extends Properties("Algorithms") {

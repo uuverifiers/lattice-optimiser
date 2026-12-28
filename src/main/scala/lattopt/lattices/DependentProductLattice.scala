@@ -27,7 +27,9 @@
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-package lattopt;
+package lattopt.lattices;
+
+import lattopt.util.{RandomDataSource, Util}
 
 /**
  * Products in which the second component can depend on the first

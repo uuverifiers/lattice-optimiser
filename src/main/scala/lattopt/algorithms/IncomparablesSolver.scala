@@ -27,7 +27,9 @@
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-package lattopt;
+package lattopt.algorithms;
+
+import lattopt.lattices._
 
 import scala.collection.mutable.ArrayBuffer
 

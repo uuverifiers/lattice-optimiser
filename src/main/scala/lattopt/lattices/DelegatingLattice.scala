@@ -27,7 +27,10 @@
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-package lattopt;
+package lattopt.lattices;
+
+import lattopt.algorithms.PredicateCache
+import lattopt.util.RandomDataSource
 
 abstract class DelegatingOptLattice[Label, Score, A <: OptLattice[_, _]]
                                    (val underlying : A)

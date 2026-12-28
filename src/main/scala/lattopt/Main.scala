@@ -29,6 +29,8 @@
 
 package lattopt;
 
+import lattopt.lattices._
+
 import scala.collection.immutable.BitSet
 
 object Main extends App {

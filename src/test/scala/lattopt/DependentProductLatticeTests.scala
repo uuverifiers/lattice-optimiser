@@ -29,6 +29,8 @@
 
 package lattopt;
 
+import lattopt.lattices._
+
 import scala.collection.immutable.BitSet
 
 import org.scalacheck.Properties

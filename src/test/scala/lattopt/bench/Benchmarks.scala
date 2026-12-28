@@ -30,6 +30,9 @@
 package lattopt.bench;
 
 import lattopt._
+import lattopt.lattices._
+import lattopt.algorithms._
+import lattopt.util._
 
 import scala.collection.immutable.BitSet
 import scala.collection.mutable.{HashSet => MHashSet}
