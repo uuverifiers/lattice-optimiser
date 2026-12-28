@@ -46,6 +46,9 @@ object LatticeLawsTests extends Properties("LatticeLaws") {
   private def opt[L, S](name : String)(l : => OptLattice[L, S]) =
     include(optLaws(name, () => l))
 
+  private def emptyOpt[L, S](name : String)(l : => OptLattice[L, S]) =
+    include(optLaws(name, () => l, empty = true))
+
   /** Random downward-closed predicate: no conflict set is included */
   private def conflicts(seed : Int, width : Int, num : Int) : BitSet => Boolean = {
     val rand = new Random(seed)
@@ -94,21 +97,38 @@ object LatticeLawsTests extends Properties("LatticeLaws") {
     l filterObjects { x => l.getLabel(x).size <= 2 }
   }
 
+  // Lattices without feasible objects
+
+  emptyOpt("empty filter")       (BitSetLattice(3) filter (_ => false))
+  emptyOpt("empty cachedFilter") (BitSetLattice(3) cachedFilter (_ => false))
+  emptyOpt("empty filterObjects")(BitSetLattice(3) filterObjects (_ => false))
+  emptyOpt("empty filterWithBounds") {
+    BitSetLattice(3) filterWithBounds {
+      (_, _, optInfeasible) => optInfeasible(_ => true) }
+  }
+  emptyOpt("empty filter, relabelled and rescored")(
+    BitSetLattice(3) filter (_ => false) map (_.size) withScore (x => x))
+  emptyOpt("empty product")(
+    BitSetLattice(2) * (BitSetLattice(2) filter (_ => false)))
+  emptyOpt("empty dependent product")(
+    for (x <- BitSetLattice(2); y <- BitSetLattice(2); if false) yield (x, y))
+
   //////////////////////////////////////////////////////////////////////////////
   // Products
 
-  /** Random predicate on pairs in which all conflicts involve the second
-   *  component. Conflicts only in the first component currently lead to
-   *  an assertion failure: the inner filtered lattice then has an
-   *  infeasible bottom element, which is rejected by sanityCheck, even
-   *  though the product as a whole is well-defined. */
+  /** Random predicate on pairs. Conflicts can also be only in the first
+   *  component, so that there are inner lattices without feasible objects;
+   *  but there is no empty conflict, the pair of empty sets is feasible */
   private def pairConflicts(seed : Int, num : Int) : (BitSet, BitSet) => Boolean = {
     val rand = new Random(seed)
     def randSet(size : Int) =
       BitSet((for (_ <- 0 until size) yield rand.nextInt(3)) : _*)
     val sets =
       for (_ <- 0 until num)
-      yield (randSet(rand.nextInt(3)), randSet(1 + rand.nextInt(2)))
+      yield {
+        val s = randSet(rand.nextInt(3))
+        (s, randSet(if (s.isEmpty) 1 + rand.nextInt(2) else rand.nextInt(3)))
+      }
     (x, y) => !(sets exists { case (s, t) => (s subsetOf x) && (t subsetOf y) })
   }
 
@@ -131,6 +151,21 @@ object LatticeLawsTests extends Properties("LatticeLaws") {
       }
     }
   }
+
+  opt("dependent product, some inner lattices infeasible")(
+    for (x <- BitSetLattice(3); y <- BitSetLattice(3);
+         if x.size + y.size <= 2)
+    yield (x, y))
+
+  opt("dependent product, some inner lattices infeasible, cached")(
+    BitSetLattice(3) flatMap { x =>
+      BitSetLattice(3) cachedFilter { y => x.size + y.size <= 2 } map {
+        y => (x, y) } })
+
+  opt("nested dependent product, some inner lattices infeasible")(
+    for (x <- BitSetLattice(2); y <- BitSetLattice(2); z <- BitSetLattice(2);
+         if x.size + y.size + z.size <= 1)
+    yield (x, y, z))
 
   opt("nested dependent product")(
     for (x <- BitSetLattice(2); y <- BitSetLattice(2); z <- BitSetLattice(2);

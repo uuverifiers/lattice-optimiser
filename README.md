@@ -95,7 +95,7 @@ components:
   value it stands for, for instance a set of strings.
 - **Feasibility.** `isFeasible` says which objects are solutions. It has to be
   *downward-closed*: every object below a feasible object is feasible as well.
-  In particular, `bottom` has to be feasible.
+  If `bottom` is infeasible, then there are no feasible objects at all.
 - **Scores.** `toScore` is the objective function, which is maximised. It has
   to be *monotone*: larger objects cannot have a smaller score.
 
@@ -185,22 +185,15 @@ val pairs =
   yield (x, y)
 ```
 
-The condition has to be true for every `x` when `y` is the bottom element.
-Otherwise, the construction of the lattice currently fails with an assertion
-error. This can be avoided by filtering the finished lattice:
-
-```scala
-val small =
-  (for (x <- BitSetLattice(4); y <- BitSetLattice(6)) yield (x, y)) filter {
-    case (x, y) => x.size + y.size <= 3
-  }
-```
+Internally, this will create a `DependentProductLattice` representing the product `BitSetLattice(4) * BitSetLattice(6)` with filter `(x, y) => !x(0) || !y(0)`.
 
 ## Searching
 
 The search algorithms are methods of the object `Algorithms`. Each one takes a
 lattice and a feasible object `lowerBound`, usually `lattice.bottom`, and only
-considers objects above `lowerBound`.
+considers objects above `lowerBound`. If `lowerBound` is infeasible, the methods
+fail with an assertion error; when a lattice might have no feasible objects,
+check `lattice.isFeasible(lattice.bottom)` first.
 
 | Method | Result |
 | --- | --- |

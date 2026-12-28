@@ -141,4 +141,26 @@ object DependentProductLatticeTests extends Properties("DependentProductLattice"
     } && correct
   }
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Inner lattices without feasible objects
+
+  property("condition is false for the inner bottom element") = {
+    implicit val randomData = new SeededRandomDataSource(1)
+
+    val inner =
+      for (x <- BitSetLattice(4); y <- BitSetLattice(6);
+           if x.size + y.size <= 3)
+      yield (x, y)
+    val outer =
+      (for (x <- BitSetLattice(4); y <- BitSetLattice(6))
+       yield (x, y)) filter { case (x, y) => x.size + y.size <= 3 }
+
+    def maximal(l : OptLattice[(BitSet, BitSet), (Int, Int)]) =
+      (Algorithms.maximalFeasibleObjects(l)(l.bottom) map (
+         l getLabel _)).toSet
+
+    inner.feasibleIterator.toSet == outer.feasibleIterator.toSet &&
+    maximal(inner) == maximal(outer)
+  }
+
 }
