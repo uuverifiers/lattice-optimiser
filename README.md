@@ -185,8 +185,7 @@ val pairs =
   yield (x, y)
 ```
 
-The condition can be false for some `x` and all `y`. Such an `x` does not
-occur in any feasible object.
+Internally, this will create a `DependentProductLattice` representing the product `BitSetLattice(4) * BitSetLattice(6)` with filter `(x, y) => !x(0) || !y(0)`.
 
 ## Searching
 
