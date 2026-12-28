@@ -65,11 +65,7 @@ benchmark results from before and after the change, on the same machine:
 
 Remove entries once they are done or have been turned into GitHub issues.
 
-1. `for (x <- A; y <- B; if p(x, y)) yield ...` fails with an assertion error
-   if `p` is false for some `x` and the bottom element of `B`, because
-   `sanityCheck` rejects the inner lattice. To be decided: whether to allow an
-   infeasible bottom only in `flatMap`, or for all filtered lattices.
-2. `IntervalLattice` is unfinished:
+1. `IntervalLattice` is unfinished:
    - `objectIterator` and `intermediate` are not implemented, and `pred` omits
      the bottom element for ranges with only one point.
    - It is not an `OptLattice`. `Algorithms.estimateIncomparableNum` will need

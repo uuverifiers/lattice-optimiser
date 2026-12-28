@@ -104,7 +104,8 @@ trait Lattice[Label] {
  * defining the range of the objective function. The monotonically
  * decreasing predicate <code>isFeasible</code> defines which of the
  * objects of the lattice are considered during search and
- * optimisation.
+ * optimisation. It is possible that no object is feasible, which is
+ * the case if and only if <code>bottom</code> is infeasible.
  */
 trait OptLattice[Label, Score] extends Lattice[Label] {
 
@@ -127,7 +128,6 @@ trait OptLattice[Label, Score] extends Lattice[Label] {
   /** Check whether the lattice is well-defined **/
   protected override def sanityCheck : Unit = {
     super.sanityCheck
-    assert(isFeasible(bottom))
     assert(scoreOrder.lteq(toScore(bottom), toScore(top)))
   }
 
