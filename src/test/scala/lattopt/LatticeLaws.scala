@@ -50,7 +50,7 @@ object LatticeLaws {
   /** Succeed iff there are no violations, otherwise report the first one */
   private def noViolation(violations : Iterator[String]) : Prop =
     if (violations.hasNext)
-      Prop.falsified :| violations.next
+      Prop.falsified :| violations.next()
     else
       Prop.proved
 

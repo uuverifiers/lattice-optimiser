@@ -60,16 +60,16 @@ object AlgorithmsTests extends Properties("Algorithms") {
   property("incomparableFeasibleObjects1") = {
 
     val it1 = lattice1 succ lattice1.bottom
-    it1.next
-    it1.next
+    it1.next()
+    it1.next()
 
-    val lb = it1.next
+    val lb = it1.next()
 
     val it2 = lattice1 succ lb
-    it2.next
-    val comp1 = it2.next
-    it2.next
-    val comp2 = it2.next
+    it2.next()
+    val comp1 = it2.next()
+    it2.next()
+    val comp2 = it2.next()
     val comps = List(comp1, comp2)
 
     val incomps =
@@ -82,13 +82,13 @@ object AlgorithmsTests extends Properties("Algorithms") {
   property("incomparableFeasibleObjects2") = {
 
     val it1 = lattice1 succ lattice1.bottom
-    it1.next
-    it1.next
+    it1.next()
+    it1.next()
 
-    val lb = it1.next
+    val lb = it1.next()
 
-    val comp1 = (lattice1 succ lb).next
-    val comp2 = (lattice1 succ comp1).next
+    val comp1 = (lattice1 succ lb).next()
+    val comp2 = (lattice1 succ comp1).next()
     val comps = List(comp1, comp2)
 
     val incomps =
@@ -102,7 +102,7 @@ object AlgorithmsTests extends Properties("Algorithms") {
     (0 until 10) forall { seed =>
       implicit val randomData = new SeededRandomDataSource(seed)
 
-      val obj = (lattice2 succ lattice2.bottom).next
+      val obj = (lattice2 succ lattice2.bottom).next()
       val maxObj = Algorithms.maximize(lattice2)(obj)
       val (bv1, bv2, size) = lattice2 getLabel maxObj
 

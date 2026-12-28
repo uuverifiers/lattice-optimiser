@@ -23,7 +23,7 @@ jobs:
         cache: 'sbt'
     - uses: sbt/setup-sbt@v1
     - name: Run tests
-      run: sbt testFull
+      run: sbt +testFull
     # only checks that all variants compute the same answers
     - name: Run benchmarks once
       run: sbt "Test/runMain lattopt.bench.Benchmarks --seeds 1"

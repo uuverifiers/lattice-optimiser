@@ -67,7 +67,7 @@ object Algorithms {
         start.isDefined
       }
 
-      def next = {
+      def next() = {
         setStart
         val res = maximize(lattice)(start.get)
         start = null
@@ -169,7 +169,7 @@ object Algorithms {
                 Console.err.println("New optimum: " + lattice.getLabel(opt))
                 Console.err.println("New best score: " + bestScore)
               }
-              optima.clear
+              optima.clear()
               optima += opt
               incompSolver addConstraint opt
             }
@@ -345,7 +345,7 @@ object Algorithms {
         
         var found = false
         while (!found && it.hasNext) {
-          val next = it.next
+          val next = it.next()
           if (lattice.latticeOrder.lteq(next, upperBound)) {
             (lattice feasibleMax next) match {
               case Some(m) => {
