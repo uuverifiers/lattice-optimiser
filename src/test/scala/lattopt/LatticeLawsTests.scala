@@ -30,6 +30,7 @@
 package lattopt;
 
 import lattopt.lattices._
+import lattopt.util.RandomDataSource
 
 import org.scalacheck.{Prop, Properties}
 
@@ -116,6 +117,36 @@ object LatticeLawsTests extends Properties("LatticeLaws") {
   //////////////////////////////////////////////////////////////////////////////
   // Products
 
+  /** The chain <code>0 < 1 < ... < n - 1</code> */
+  private def chain(n : Int) : OptLattice[Int, Int] = new OptLattice[Int, Int] {
+    type LatticeObject = Int
+    val latticeOrder = new PartialOrdering[Int] {
+      def tryCompare(x : Int, y : Int) = Some(x compare y)
+      def lteq(x : Int, y : Int)       = x <= y
+    }
+    val scoreOrder = Ordering.Int
+    val top        = n - 1
+    val bottom     = 0
+    def join(x : Int, y : Int) = x max y
+    def meet(x : Int, y : Int) = x min y
+    def succ(x : Int) = Iterator(x + 1) filter (_ < n)
+    def pred(x : Int) = Iterator(x - 1) filter (_ >= 0)
+    def intermediate(lower : Int, upper : Int, position : Double)
+                    (implicit randomData : RandomDataSource) =
+      lower + ((upper - lower) * position).toInt
+    def getLabel(x : Int)       = x
+    def toScore(x : Int)        = x
+    def isFeasible(x : Int)     = true
+    def feasibleMax(x : Int)    = Some(top)
+    def nodeCount               = BigInt(n)
+    def objectIterator          = Iterator.range(0, n)
+    def feasibleObjectIterator  = objectIterator
+    def oneStepDifference(lower : Int, upper : Int) =
+      if (upper == lower + 1) Some(lower) else None
+    def incomparableFeasibleObjects(lowerBound : Int, comp : Int) =
+      Iterator.empty
+  }
+
   /** Random predicate on pairs. Conflicts can also be only in the first
    *  component, so that there are inner lattices without feasible objects;
    *  but there is no empty conflict, the pair of empty sets is feasible */
@@ -151,6 +182,38 @@ object LatticeLawsTests extends Properties("LatticeLaws") {
       }
     }
   }
+
+  opt("BitSet.product")       (BitSetLattice.product(List(2, 0, 1, 3)))
+  opt("BitSet.product()")     (BitSetLattice.product(List()))
+  opt("BitSet.product, filtered")(
+    BitSetLattice.product(List(2, 2, 2)) cachedFilter { x =>
+      !(x(0)(1) && x(2)(0)) && !(x(1)(0) && x(1)(1)) })
+  opt("PowerSet.product")(
+    PowerSetLattice.product(List(List("a", "b"), List(), List("a", "c", "d"))))
+
+  opt("n-ary product()")      (ProductLattice(List[OptLattice[BitSet, Int]]()))
+  opt("n-ary product, 1 factor")(ProductLattice(List(BitSetLattice(3))))
+  opt("n-ary product, 5 factors")(
+    ProductLattice(List(1, 2, 0, 1, 2) map (BitSetLattice(_))))
+  opt("n-ary product, filtered factors")(
+    ProductLattice(for (seed <- 0 until 3)
+                   yield (BitSetLattice(2) filter (_.size <= seed))))
+  opt("n-ary product, labels are pairs")(
+    ProductLattice(for (_ <- 0 until 3)
+                   yield (BitSetLattice(1) * BitSetLattice(1) mapScore {
+                            case (x, y) => 2*x + y })))
+  opt("n-ary product, filtered")(
+    ProductLattice(List.fill(3)(BitSetLattice(2))) cachedFilter {
+      x => (x map (_.size)).sum <= 3 })
+
+  // Products of lattices that are not relatively complemented
+
+  opt("chain")                (chain(4))
+  opt("product of chains")    (chain(4) * chain(3))
+  opt("product with a chain") (BitSetLattice(2) * chain(4))
+  opt("n-ary product of chains")(
+    ProductLattice(List(chain(3), chain(2), chain(4))) cachedFilter {
+      x => x.sum <= 4 })
 
   opt("dependent product, some inner lattices infeasible")(
     for (x <- BitSetLattice(3); y <- BitSetLattice(3);

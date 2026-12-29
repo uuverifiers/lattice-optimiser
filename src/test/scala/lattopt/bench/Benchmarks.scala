@@ -277,7 +277,12 @@ object Benchmarks {
     for ((lattName, latt) <-
            List[(String, () => OptLattice[Seq[BitSet], Int])](
              ("star", () => starProduct(
-                              Seq.fill(factors)(BitSetLattice(width)))));
+                              Seq.fill(factors)(BitSetLattice(width)))),
+             ("nary", () => ProductLattice(
+                              Seq.fill(factors)(BitSetLattice(width)))
+                              map { x => x }),
+             ("flat", () => BitSetLattice.product(Seq.fill(factors)(width))
+                              map { x => x }));
          cached <- List(false, true))
     yield useCase(name, lattName + (if (cached) "-cached" else "-filter"),
                   ops : _*) { st =>

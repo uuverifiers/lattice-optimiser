@@ -1,0 +1,89 @@
+/**
+ * Copyright (c) 2026 Philipp Ruemmer. All rights reserved.
+ * 
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions are met:
+ * 
+ * * Redistributions of source code must retain the above copyright notice, this
+ *   list of conditions and the following disclaimer.
+ * 
+ * * Redistributions in binary form must reproduce the above copyright notice,
+ *   this list of conditions and the following disclaimer in the documentation
+ *   and/or other materials provided with the distribution.
+ * 
+ * * Neither the name of the authors nor the names of their
+ *   contributors may be used to endorse or promote products derived from
+ *   this software without specific prior written permission.
+ * 
+ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+ * AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+ * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+ * DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+ * FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+ * DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+ * SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+ * CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+ * OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+ * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ */
+
+package lattopt;
+
+import lattopt.algorithms.Algorithms
+import lattopt.lattices._
+import lattopt.util.{RandomDataSource, SeededRandomDataSource}
+
+import org.scalacheck.{Prop, Properties}
+
+import scala.collection.immutable.BitSet
+
+object ProductLatticeTests extends Properties("ProductLattice") {
+
+  /** The objects that are only covered by successors of <code>comp</code>
+   *  must not be checked for feasibility if there are other objects that
+   *  cover them */
+  property("no redundant feasibility checks") = Prop.delay {
+    var checked = Set[BitSet]()
+    val factor  = BitSetLattice(4) filter { x => checked = checked + x; true }
+    val lattice = BitSetLattice(2) * factor
+
+    import lattice.{getLabel, LatticeObject}
+    val objects = lattice.objectIterator.toIndexedSeq
+    def obj(x : BitSet, y : BitSet) : LatticeObject =
+      (objects find { o => getLabel(o) == ((x, y)) }).get
+
+    val lower = obj(BitSet(), BitSet())
+    val comp  = obj(BitSet(0), BitSet(0, 1))
+    checked   = Set()
+    val res   =
+      (lattice.incomparableFeasibleObjects(lower, comp) map getLabel).toSet
+
+    res == Set((BitSet(), BitSet(2)), (BitSet(), BitSet(3)),
+               (BitSet(1), BitSet())) &&
+    checked == Set(BitSet(2), BitSet(3))
+  }
+
+  private val widths = List(3, 0, 1, 64, 2, 70)
+
+  private def solve[S](lattice : OptLattice[IndexedSeq[BitSet], S]) = {
+    implicit val randomData : RandomDataSource = new SeededRandomDataSource(1)
+    val filtered = lattice cachedFilter { x =>
+      !(x(0)(2) && x(3)(63)) && !(x(2)(0) && x(5)(69)) && !(x(4)(1) && x(5)(0))
+    }
+    (Algorithms.maximalFeasibleObjects(filtered)(filtered.bottom) map {
+       x => (filtered getLabel x, filtered toScore x) }).toList
+  }
+
+  /** The representations of products have to agree, also for bit-sets with
+   *  several machine words */
+  property("n-ary products") = Prop.delay {
+    val r1 = solve(ProductLattice(widths map (BitSetLattice(_))))
+    val r2 = solve(BitSetLattice.product(widths))
+    val r3 = solve(PowerSetLattice.product(widths map (0 until _)) map {
+                     x => x map { s => BitSet(s.toSeq : _*) } })
+    r1.size == 8 && r1.toSet.size == 8 &&
+    r1.toSet == r2.toSet && r1.toSet == r3.toSet &&
+    (r1 forall { case (x, score) => score == widths.sum - 3 })
+  }
+
+}

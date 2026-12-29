@@ -31,6 +31,100 @@ package lattopt.lattices;
 
 import lattopt.util.{RandomDataSource, Util}
 
+object ProductLattice {
+
+  /**
+   * Construct the product of any number of lattices. Objects are labelled
+   * with the sequence of the labels of the factors, and the score is the sum
+   * of the scores of the factors; the scores of the factors therefore have to
+   * be ordered numerically.
+   *
+   * The product is represented as a balanced tree of binary products, which is
+   * more efficient than applying <code>*</code> repeatedly. For products of
+   * bit-sets or power-sets, <code>BitSetLattice.product</code> and
+   * <code>PowerSetLattice.product</code> are more efficient.
+   */
+  def apply[Label, Score](factors : Seq[OptLattice[Label, Score]])
+                         (implicit snum : Numeric[Score])
+                        : OptLattice[IndexedSeq[Label], Score] =
+    if (factors.isEmpty) {
+      BitSetLattice(0) map (_ => IndexedSeq[Label]()) mapScore (_ => snum.zero)
+    } else {
+      val tree = balancedTree(factors.toIndexedSeq)
+      new NAryProductLattice[Label, Score, OptLattice[_, _]](
+                             tree, factors.size, snum)
+    }
+
+  /** Size of the left sub-tree of a balanced tree with n leaves */
+  private[lattices] def leftSize(n : Int) : Int = n / 2
+
+  private def balancedTree(factors : IndexedSeq[OptLattice[_, _]])
+                         : OptLattice[_, _] =
+    if (factors.size == 1) {
+      factors.head
+    } else {
+      val (left, right) = factors splitAt leftSize(factors.size)
+      binaryProduct(balancedTree(left), balancedTree(right))
+    }
+
+  private def binaryProduct[LabelA, ScoreA, LabelB, ScoreB]
+                           (a : OptLattice[LabelA, ScoreA],
+                            b : OptLattice[LabelB, ScoreB])
+                          : OptLattice[_, _] =
+    a * b
+
+}
+
+/**
+ * Product of <code>size</code> lattices, given as a balanced tree of binary
+ * products. This class translates the nested pairs that are the labels and
+ * scores of the tree to sequences of labels, and to the sum of the scores.
+ */
+class NAryProductLattice[Label, Score, A <: OptLattice[_, _]] private[lattices]
+                        (tree : A, val size : Int, snum : Numeric[Score])
+      extends DelegatingOptLattice[IndexedSeq[Label], Score, A](tree) {
+
+  import ProductLattice.leftSize
+
+  val scoreOrder : Ordering[Score] = snum
+
+  // labels can be pairs themselves, so that the number of leaves is needed to
+  // recognise the leaves of the tree
+
+  def getLabel(x : LatticeObject) : IndexedSeq[Label] = {
+    val res = Vector.newBuilder[Label]
+    def collect(label : Any, n : Int) : Unit =
+      if (n == 1) {
+        res += label.asInstanceOf[Label]
+      } else {
+        val (left, right) = label.asInstanceOf[(Any, Any)]
+        collect(left, leftSize(n))
+        collect(right, n - leftSize(n))
+      }
+    collect(underlying getLabel x, size)
+    res.result
+  }
+
+  def toScore(x : LatticeObject) : Score = {
+    def sum(score : Any, n : Int) : Score =
+      if (n == 1) {
+        score.asInstanceOf[Score]
+      } else {
+        val (left, right) = score.asInstanceOf[(Any, Any)]
+        snum.plus(sum(left, leftSize(n)), sum(right, n - leftSize(n)))
+      }
+    sum(underlying toScore x, size)
+  }
+
+  override def toString : String =
+    "NAryProduct(" + underlying + ")"
+
+  sanityCheck
+
+}
+
+////////////////////////////////////////////////////////////////////////////////
+
 class ProductLattice[LabelA, LabelB, ScoreA, ScoreB,
                      A <: OptLattice[LabelA, ScoreA],
                      B <: OptLattice[LabelB, ScoreB]]

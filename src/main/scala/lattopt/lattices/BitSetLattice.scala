@@ -44,6 +44,27 @@ object BitSetLattice {
     for (w <- lat) yield (w ^ lat.top)
   }
 
+  /**
+   * Construct the product of bit-set lattices with the given widths. The score
+   * is the total number of elements. Objects are represented as a single
+   * bit-set, which is more efficient than <code>ProductLattice</code>, in
+   * particular for products with many factors.
+   */
+  def product(widths : Seq[Int]) : OptLattice[IndexedSeq[BitSet], Int] = {
+    require(widths forall (_ >= 0))
+    val ws      = widths.toArray
+    val offsets = ws.scanLeft(0)(_ + _)
+    for (bs <- BitSetLattice(offsets.last)) yield {
+      val res = Vector.newBuilder[BitSet]
+      var i   = 0
+      while (i < ws.length) {
+        res += BitSetOps.slice(bs, offsets(i), ws(i))
+        i = i + 1
+      }
+      res.result
+    }
+  }
+
 }
 
 object PowerSetLattice {
@@ -51,6 +72,20 @@ object PowerSetLattice {
     val indexed = elements.toIndexedSeq
     for (bs <- BitSetLattice(elements.size)) yield {
       (for (ind <- bs.iterator) yield indexed(ind)).toSet
+    }
+  }
+
+  /**
+   * Construct the product of the power-sets of the given sequences. The score
+   * is the total number of elements. This is more efficient than
+   * <code>ProductLattice</code>, see <code>BitSetLattice.product</code>.
+   */
+  def product[A](elements : Seq[Seq[A]]) : OptLattice[IndexedSeq[Set[A]], Int] = {
+    val indexed = (elements map (_.toIndexedSeq)).toIndexedSeq
+    for (bss <- BitSetLattice.product(indexed map (_.size))) yield {
+      for ((bs, els) <- bss zip indexed) yield {
+        (for (ind <- bs.iterator) yield els(ind)).toSet
+      }
     }
   }
 
