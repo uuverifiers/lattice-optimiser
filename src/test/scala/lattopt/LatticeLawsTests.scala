@@ -218,6 +218,13 @@ object LatticeLawsTests extends Properties("LatticeLaws") {
   opt("chain")                (chain(4))
   opt("product of chains")    (chain(4) * chain(3))
   opt("product with a chain") (BitSetLattice(2) * chain(4))
+  opt("dependent product of chains")(
+    for (x <- chain(4); y <- chain(4); if x + y <= 4) yield (x, y))
+  opt("dependent product, bit-sets and chain")(
+    for (x <- BitSetLattice(3); y <- chain(4); if x.size + y <= 4) yield (x, y))
+  opt("dependent product, chain and bit-sets")(
+    chain(4) flatMap { x =>
+      BitSetLattice(3) cachedFilter { y => x + y.size <= 4 } map { y => (x, y) } })
   opt("n-ary product of chains")(
     ProductLattice(List(chain(3), chain(2), chain(4))) cachedFilter {
       x => x.sum <= 4 })
