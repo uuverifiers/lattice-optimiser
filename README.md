@@ -116,6 +116,8 @@ components:
 | `PowerSetLattice.withScores(pairs)` | subsets of the first components | ⊆ | sum of the second components |
 | `PowerSetLattice.inverted(elements)` | subsets of `elements` | ⊇ | number of elements left out |
 | `PowerSetLattice.invertedWithCosts(pairs)` | subsets of the first components | ⊇ | negated sum of the second components |
+| `BitSetLattice.product(widths)` | sequences of `BitSet`s, one for each width | ⊆ for each component | total size |
+| `PowerSetLattice.product(sets)` | sequences of subsets, one for each element of `sets` | ⊆ for each component | total size |
 
 The scores and costs in `pairs` must not be negative, since the score is not
 monotone otherwise.
@@ -166,6 +168,19 @@ lexicographically. To optimise the sum instead, use `mapScore`:
 val product = BitSetLattice(4) * BitSetLattice(6)
 val summed  = product mapScore { case (s1, s2) => s1 + s2 }
 ```
+
+Products of more than two lattices with the same type of labels and scores can be
+constructed with `ProductLattice(factors)`. The labels are then sequences, and
+the score is the sum of the scores of the factors:
+
+```scala
+val lattice =
+  ProductLattice(for (n <- 1 to 10) yield (BitSetLattice(n) filter (_.size <= 3)))
+```
+
+This is faster than applying `*` repeatedly. If the factors are bit-sets or
+power-sets without filters, `BitSetLattice.product` and `PowerSetLattice.product`
+are faster still; see [doc/products.md](doc/products.md) for a comparison.
 
 In `lat flatMap f`, the lattices returned by `f` can differ in their labels,
 scores, and feasible objects, but they need to have the same underlying
