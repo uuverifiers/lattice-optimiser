@@ -299,7 +299,7 @@ are too noisy to be compared. Use `--only TEXT` to select benchmarks.
   EPTCS 373, 2022. Describes the use of the library for solving MaxCHC problems.
 - Hossein Hojjat, Philipp Rümmer, Jedidiah McClurg, Pavol Černý, Nate Foster:
   [Optimizing Horn Solvers for Network Repair](https://philipp.ruemmer.org/publications/optimizingHorn2016.pdf).
-  FMCAD 2016.
+  FMCAD 2016. Best description of the algorithms implemented in the library.
 - Jérôme Leroux, Philipp Rümmer, Pavle Subotić:
   [Guiding Craig Interpolation with Domain-specific Abstractions](https://doi.org/10.1007/s00236-015-0236-z).
   Acta Informatica 53(4), 2016.
