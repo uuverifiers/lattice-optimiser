@@ -92,6 +92,15 @@ trait Lattice[Label] {
   /** Iterate over the objects of this lattice */
   def objectIterator : Iterator[LatticeObject]
 
+  /**
+   * Tell whether the lattice is known to be relatively complemented: for
+   * all <code>x <= y <= z</code> there is some <code>c</code> such that
+   * <code>meet(y, c) == x</code> and <code>join(y, c) == z</code>. This is
+   * used to optimise the enumeration of incomparable objects in products,
+   * it is always correct to return <code>false</code>.
+   */
+  private[lattopt] def isRelativelyComplemented : Boolean = false
+
   /** Check whether the lattice is well-defined **/
   protected def sanityCheck : Unit = {
     assert(latticeOrder.gteq(top, bottom))

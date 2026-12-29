@@ -107,6 +107,9 @@ class DependentProductLattice[LabelA, LabelB, ScoreA, ScoreB,
 
   def nodeCount : BigInt = a.nodeCount * bBaseLattice.nodeCount
 
+  private[lattopt] override def isRelativelyComplemented : Boolean =
+    a.isRelativelyComplemented && bBaseLattice.isRelativelyComplemented
+
   val top    = (a.top,    bBaseLattice.top)
   val bottom = (a.bottom, bBaseLattice.bottom)
 

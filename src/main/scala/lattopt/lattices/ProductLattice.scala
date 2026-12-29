@@ -43,6 +43,9 @@ class ProductLattice[LabelA, LabelB, ScoreA, ScoreB,
 
   def nodeCount : BigInt = a.nodeCount * b.nodeCount
 
+  private[lattopt] override val isRelativelyComplemented : Boolean =
+    a.isRelativelyComplemented && b.isRelativelyComplemented
+
   val top = (a.top, b.top)
   val bottom = (a.bottom, b.bottom)
 
@@ -160,53 +163,71 @@ class ProductLattice[LabelA, LabelB, ScoreA, ScoreB,
       Iterator.empty
     } else if (latticeOrder.lteq(lowerBound, comp)) {
 
-      /*
-         Cover elements o such that
-         o1 and c1 are incomparable || o2 and c2 are incomparable
-       */
-  
       val (lowerBound1, lowerBound2) = lowerBound
       val (comp1,       comp2)       = comp
 
-      val incompLeft  = a.incomparableFeasibleObjects(lowerBound1, comp1)
-      val incompRight = b.incomparableFeasibleObjects(lowerBound2, comp2)
-  
-      /* (o1 < c1) && (o2 > c2) */
+      // since lowerBound <= comp, this checks whether the components are equal
+      val equalLeft  = a.latticeOrder.lteq(comp1, lowerBound1)
+      val equalRight = b.latticeOrder.lteq(comp2, lowerBound2)
+
+      /*
+         Cover elements o such that
+         o2 and c2 are incomparable || (o1 < c1) && (o2 > c2)
+       */
       val allIncompRight =
-        if (a.latticeOrder.lt(lowerBound1, comp1)) {
-          val rightSuccessors =
-            b.join(lowerBound2, comp2) match {
-              case `comp2` => b succ comp2
-              case x       => Iterator single x
-            }
+        coverNotBelow[LabelB, ScoreB, B](b)(
+                      lowerBound2, comp2, equalRight, !equalLeft)
 
-          Util.minObjects(incompRight ++ (rightSuccessors filter b.isFeasible))(
-                          b.latticeOrder)
-        } else {
-          incompRight
-        }
-  
-      /* (o1 > c1) && (o2 < c2) */
+      /*
+         Cover elements o such that
+         o1 and c1 are incomparable || (o1 > c1) && (o2 < c2)
+       */
       val allIncompLeft =
-        if (b.latticeOrder.lt(lowerBound2, comp2)) {
-          val leftSuccessors =
-            a.join(lowerBound1, comp1) match {
-              case `comp1` => a succ comp1
-              case x       => Iterator single x
-            }
+        coverNotBelow[LabelA, ScoreA, A](a)(
+                      lowerBound1, comp1, equalLeft, !equalRight)
 
-          Util.minObjects(incompLeft ++ (leftSuccessors filter a.isFeasible))(
-                          a.latticeOrder)
-        } else {
-          incompLeft
-        }
-  
       (for (x <- allIncompRight) yield (lowerBound1, x)) ++
       (for (x <- allIncompLeft)  yield (x, lowerBound2))
 
     } else {
       Iterator single lowerBound
     }
+
+  /**
+   * Given <code>lowerBound <= comp</code>, cover all feasible objects
+   * <code>o >= lowerBound</code> of one of the components that are
+   * incomparable to <code>comp</code>, and if <code>above</code> is set also
+   * the feasible objects <code>o > comp</code>.
+   */
+  private def coverNotBelow[Label, Score, L <: OptLattice[Label, Score]]
+                           (lattice : L)
+                           (lowerBound : lattice.LatticeObject,
+                            comp : lattice.LatticeObject,
+                            equal : Boolean,
+                            above : Boolean)
+                         : Iterator[lattice.LatticeObject] = {
+    def successors = (lattice succ comp) filter (lattice isFeasible _)
+
+    if (equal) {
+      // no object above lowerBound is incomparable to comp, and the
+      // successors are incomparable to each other
+      if (above) successors else Iterator.empty
+    } else {
+      val incomp = lattice.incomparableFeasibleObjects(lowerBound, comp)
+
+      /*
+         If the lattice is relatively complemented, then the objects
+         o > comp are already covered by incomp: there is a c with
+         meet(comp, c) == lowerBound and join(comp, c) == o. Since
+         lowerBound < comp < o, this c is incomparable to comp, and it is
+         feasible because of c <= o.
+       */
+      if (above && !lattice.isRelativelyComplemented)
+        Util.minObjects(incomp ++ successors)(lattice.latticeOrder)
+      else
+        incomp
+    }
+  }
 
   sanityCheck
 

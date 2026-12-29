@@ -145,6 +145,8 @@ class BitSetLattice private (val width : Int) extends OptLattice[BitSet, Int] {
 
   def nodeCount : BigInt = BigInt(1) << width
 
+  private[lattopt] override def isRelativelyComplemented : Boolean = true
+
   def oneStepDifference(lower : LatticeObject,
                         upper : LatticeObject) : Option[LatticeObject] = {
     val step = upper -- lower

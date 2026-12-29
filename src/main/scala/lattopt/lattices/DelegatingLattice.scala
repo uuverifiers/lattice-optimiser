@@ -70,6 +70,9 @@ abstract class DelegatingOptLattice[Label, Score, A <: OptLattice[_, _]]
 
   def nodeCount : BigInt = underlying.nodeCount
 
+  private[lattopt] override def isRelativelyComplemented : Boolean =
+    underlying.isRelativelyComplemented
+
   def oneStepDifference(feasible : LatticeObject,
                         infeasible : LatticeObject) : Option[LatticeObject] =
     underlying.oneStepDifference(feasible, infeasible)
@@ -356,6 +359,9 @@ class InvertedLattice[Label, A <: Lattice[Label]] (val underlying : A)
     underlying.intermediate(upper, lower, 1.0 - position)
 
   def nodeCount : BigInt = underlying.nodeCount
+
+  private[lattopt] override def isRelativelyComplemented : Boolean =
+    underlying.isRelativelyComplemented
 
   def getLabel(x : LatticeObject) : Label =
     underlying.getLabel(x)
