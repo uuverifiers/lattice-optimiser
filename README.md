@@ -121,12 +121,16 @@ components:
 | `BitSetLattice.productWithScores(scores)` | the same, for one sequence of scores for each component | ⊆ for each component | sum of the scores of all elements |
 | `PowerSetLattice.product(sets)` | sequences of subsets, one for each element of `sets` | ⊆ for each component | total size |
 | `PowerSetLattice.productWithScores(sets)` | the same, for sequences of pairs | ⊆ for each component | sum of the second components |
+| `IntervalLattice(l, u)` | intervals with limits in `{l, ..., u}`, including infinite ones, as pairs of `Option[BigInt]` | ⊆ | number of points in the range, plus one for each infinite side |
+| `IntervalLattice(l, u, infinite = false)` | the same, but only finite intervals | ⊆ | number of points |
 
 The given scores and costs must not be negative, since the score is not
 monotone otherwise.
 
-(There is also an `IntervalLattice`, which is work in progress and cannot be used with
-the search algorithms yet.)
+In the labels of an `IntervalLattice`, `None` stands for a missing limit, and the
+empty interval is represented by `(Some(1), Some(0))`. The range can be large, but
+enumerating all maximal intervals can require a feasibility check for each of its
+points.
 
 ### Minimisation
 

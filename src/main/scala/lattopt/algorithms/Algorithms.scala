@@ -292,6 +292,8 @@ object Algorithms {
       }
       case lattice : BitSetLattice =>
         lattice.width - obj.asInstanceOf[lattice.LatticeObject].size
+      case lattice : IntervalLattice =>
+        lattice.estimateIncomparableNum(obj.asInstanceOf[lattice.LatticeObject])
     }
 
   /**
