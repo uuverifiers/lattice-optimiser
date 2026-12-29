@@ -120,8 +120,8 @@ components:
 The scores and costs in `pairs` must not be negative, since the score is not
 monotone otherwise.
 
-There is also an `IntervalLattice`, which is work in progress and cannot be used with
-the search algorithms yet.
+(There is also an `IntervalLattice`, which is work in progress and cannot be used with
+the search algorithms yet.)
 
 ### Minimisation
 
@@ -185,7 +185,7 @@ val pairs =
   yield (x, y)
 ```
 
-Internally, this will create a `DependentProductLattice` representing the product `BitSetLattice(4) * BitSetLattice(6)` with filter `(x, y) => !x(0) || !y(0)`.
+Internally, this will create a `DependentProductLattice` representing the product `BitSetLattice(4) * BitSetLattice(6)`. Feasible element are the pairs `(x, y)` with `!x(0) || !y(0)`.
 
 ## Searching
 
@@ -296,7 +296,7 @@ are too noisy to be compared. Use `--only TEXT` to select benchmarks.
 
 - Hossein Hojjat, Philipp Rümmer:
   [OptiRica: Towards an Efficient Optimizing Horn Solver](https://arxiv.org/abs/2211.12229).
-  EPTCS 373, 2022. Describes this library.
+  EPTCS 373, 2022. Describes the use of the library for solving MaxCHC problems.
 - Hossein Hojjat, Philipp Rümmer, Jedidiah McClurg, Pavol Černý, Nate Foster:
   [Optimizing Horn Solvers for Network Repair](https://philipp.ruemmer.org/publications/optimizingHorn2016.pdf).
   FMCAD 2016.
