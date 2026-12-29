@@ -250,6 +250,74 @@ object Benchmarks {
         outer("outer-cached")(_ cachedFilter _))
   }
 
+  /** A product, constructed by repeated application of <code>*</code> */
+  private def starProduct(factors : Seq[OptLattice[BitSet, Int]])
+                         : OptLattice[Seq[BitSet], Int] =
+    (factors map { l => l map (Seq(_)) }) reduceLeft {
+      (a, b) =>
+        (a * b) map { case (x, y) => x ++ y } mapScore { case (x, y) => x + y }
+    }
+
+  /** Products of bit-sets, with random conflicts between any two elements of
+   *  the factors */
+  def product(factors : Int, width : Int, conflicts : Int, seed : Int) = {
+    val rand = new Random(seed)
+    val n    = factors * width
+    val cs   = for (_ <- 0 until conflicts) yield {
+                 val a = rand nextInt n
+                 val b = (a + 1 + rand.nextInt(n - 1)) % n
+                 (a / width, a % width, b / width, b % width)
+               }
+    def pred(x : Seq[BitSet]) =
+      !(cs exists { case (i, a, j, b) => x(i)(a) && x(j)(b) })
+
+    val name = "product-" + factors + "x" + width
+    val ops  = List(AllMaximal, Optimal, Meet)
+
+    for ((lattName, latt) <-
+           List[(String, () => OptLattice[Seq[BitSet], Int])](
+             ("star", () => starProduct(
+                              Seq.fill(factors)(BitSetLattice(width)))),
+             ("nary", () => ProductLattice(
+                              Seq.fill(factors)(BitSetLattice(width)))
+                              map { x => x }),
+             ("flat", () => BitSetLattice.product(Seq.fill(factors)(width))
+                              map { x => x }));
+         cached <- List(false, true))
+    yield useCase(name, lattName + (if (cached) "-cached" else "-filter"),
+                  ops : _*) { st =>
+      if (cached)
+        latt() cachedFilter (st count pred)
+      else
+        latt() filter (st count pred)
+    }
+  }
+
+  /** Products in which each of the factors has its own filter */
+  def filteredFactors(factors : Int, width : Int, conflicts : Int, seed : Int) = {
+    val rand  = new Random(seed)
+    val preds = for (_ <- 0 until factors) yield {
+      val cs = for (_ <- 0 until conflicts) yield {
+                 val a = rand nextInt width
+                 (a, (a + 1 + rand.nextInt(width - 1)) % width)
+               }
+      (x : BitSet) => !(cs exists { case (a, b) => x(a) && x(b) })
+    }
+
+    for (cached <- List(false, true))
+    yield useCase("filtered-factors-" + factors + "x" + width,
+                  if (cached) "star-cached" else "star-filter",
+                  AllMaximal, Optimal, Meet) { st =>
+      starProduct(
+        for (p <- preds) yield {
+          if (cached)
+            BitSetLattice(width) cachedFilter (st count p)
+          else
+            BitSetLattice(width) filter (st count p)
+        })
+    }
+  }
+
   def useCases : Seq[UseCase] =
     squares(16) ++
     squares(50) ++
@@ -257,7 +325,11 @@ object Benchmarks {
     independentSet(16, 24, 1) ++
     maxSat(6, 20, 1) ++
     mus(5, 18, 1) ++
-    network(6, 12, 4, 1)
+    network(6, 12, 4, 1) ++
+    product(2, 32, 5, 1) ++
+    product(12, 2, 6, 1) ++
+    product(12, 5, 5, 1) ++
+    filteredFactors(3, 8, 2, 1)
 
   //////////////////////////////////////////////////////////////////////////////
 

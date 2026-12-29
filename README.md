@@ -116,8 +116,13 @@ components:
 | `PowerSetLattice.withScores(pairs)` | subsets of the first components | ⊆ | sum of the second components |
 | `PowerSetLattice.inverted(elements)` | subsets of `elements` | ⊇ | number of elements left out |
 | `PowerSetLattice.invertedWithCosts(pairs)` | subsets of the first components | ⊇ | negated sum of the second components |
+| `BitSetLattice.withScores(scores)` | subsets of `{0, ..., n-1}` for `n` scores, as `BitSet` | ⊆ | sum of the scores of the elements |
+| `BitSetLattice.product(widths)` | sequences of `BitSet`s, one for each width | ⊆ for each component | total size |
+| `BitSetLattice.productWithScores(scores)` | the same, for one sequence of scores for each component | ⊆ for each component | sum of the scores of all elements |
+| `PowerSetLattice.product(sets)` | sequences of subsets, one for each element of `sets` | ⊆ for each component | total size |
+| `PowerSetLattice.productWithScores(sets)` | the same, for sequences of pairs | ⊆ for each component | sum of the second components |
 
-The scores and costs in `pairs` must not be negative, since the score is not
+The given scores and costs must not be negative, since the score is not
 monotone otherwise.
 
 (There is also an `IntervalLattice`, which is work in progress and cannot be used with
@@ -166,6 +171,19 @@ lexicographically. To optimise the sum instead, use `mapScore`:
 val product = BitSetLattice(4) * BitSetLattice(6)
 val summed  = product mapScore { case (s1, s2) => s1 + s2 }
 ```
+
+Products of more than two lattices with the same type of labels and scores can be
+constructed with `ProductLattice(factors)`. The labels are then sequences, and
+the score is the sum of the scores of the factors:
+
+```scala
+val lattice =
+  ProductLattice(for (n <- 1 to 10) yield (BitSetLattice(n) filter (_.size <= 3)))
+```
+
+This is faster than applying `*` repeatedly. If the factors are bit-sets or
+power-sets without filters, `BitSetLattice.product` and `PowerSetLattice.product`
+are faster still; see [doc/products.md](doc/products.md) for a comparison.
 
 In `lat flatMap f`, the lattices returned by `f` can differ in their labels,
 scores, and feasible objects, but they need to have the same underlying

@@ -30,6 +30,7 @@
 package lattopt.util;
 
 import scala.collection.immutable.BitSet;
+import scala.collection.immutable.BitSet$;
 
 /**
  * Efficient operations on Scala bit-sets. This class is written in Java
@@ -53,6 +54,28 @@ public final class BitSetOps {
       if ((x.word(i) & ~y.word(i)) != 0L)
         return false;
     return true;
+  }
+
+  /**
+   * Extract the elements <code>from, ..., from + width - 1</code> of
+   * <code>x</code>, and subtract <code>from</code> from each of them.
+   */
+  public static BitSet slice(BitSet x, int from, int width) {
+    final long[] res   = new long[(width + 63) >>> 6];
+    final int    first = from >>> 6;
+    final int    shift = from & 63;
+
+    // words beyond the length of x are 0
+    for (int i = 0; i < res.length; ++i) {
+      res[i] = x.word(first + i) >>> shift;
+      if (shift != 0)
+        res[i] |= x.word(first + i + 1) << (64 - shift);
+    }
+
+    if ((width & 63) != 0)
+      res[res.length - 1] &= (1L << (width & 63)) - 1;
+
+    return BitSet$.MODULE$.fromBitMaskNoCopy(res);
   }
 
 }

@@ -70,6 +70,9 @@ abstract class DelegatingOptLattice[Label, Score, A <: OptLattice[_, _]]
 
   def nodeCount : BigInt = underlying.nodeCount
 
+  private[lattopt] override def isRelativelyComplemented : Boolean =
+    underlying.isRelativelyComplemented
+
   def oneStepDifference(feasible : LatticeObject,
                         infeasible : LatticeObject) : Option[LatticeObject] =
     underlying.oneStepDifference(feasible, infeasible)
@@ -105,80 +108,46 @@ class SameTypeDelegatingOptLattice[Label, Score, A <: OptLattice[Label, Score]]
 
 ////////////////////////////////////////////////////////////////////////////////
 
-class RelabeledLattice[Label, Label1, Score, A <: OptLattice[Label, Score]]
-                      (underlying1 : A, val mapping : Label => Label1)
-      extends DelegatingOptLattice[Label1, Score, A](underlying1) {
+/**
+ * Lattice with the same objects as <code>underlying</code>, but with
+ * different labels and scores, both of which are given as functions of the
+ * lattice objects. This class is used to implement the methods
+ * <code>map</code>, <code>withScore</code>, and <code>mapScore</code>;
+ * repeated application of those methods only creates a single layer.
+ */
+class MappedLattice[Label, Score, LObject,
+                    A <: OptLattice[_, _] { type LatticeObject = LObject }]
+                   (underlying1 : A,
+                    labelFun : LObject => Label,
+                    scoreFun : LObject => Score,
+                    val scoreOrder : Ordering[Score])
+      extends DelegatingOptLattice[Label, Score, A](underlying1) {
 
-  val scoreOrder = underlying.scoreOrder
-
-  def getLabel(x : LatticeObject) : Label1 =
-    mapping(underlying.getLabel(x))
+  def getLabel(x : LatticeObject) : Label =
+    labelFun(x)
 
   def toScore(x : LatticeObject) : Score =
-    underlying.toScore(x)
+    scoreFun(x)
 
-  override def map[Label2](mapping1 : Label1 => Label2)
-                         : OptLattice[Label2, Score] =
-    new RelabeledLattice[Label, Label2, Score, A](
-                         underlying,
-                         mapping andThen mapping1)
+  override def map[Label1](mapping : Label => Label1)
+                         : OptLattice[Label1, Score] =
+    new MappedLattice[Label1, Score, LObject, A](
+                      underlying, labelFun andThen mapping, scoreFun, scoreOrder)
 
-  override def toString : String =
-    "Relabeled(" + underlying.toString + ")"
+  override def withScore[Score1](mapping : Label => Score1)
+                                (implicit scoreOrder : Ordering[Score1])
+                               : OptLattice[Label, Score1] =
+    new MappedLattice[Label, Score1, LObject, A](
+                      underlying, labelFun, labelFun andThen mapping, scoreOrder)
 
-  sanityCheck
-
-}
-
-////////////////////////////////////////////////////////////////////////////////
-
-class ReScoredLattice[Label, Score, Score1, A <: OptLattice[Label, Score]]
-                     (underlying1 : A,
-                      val mapping : Label => Score1,
-                      val scoreOrder : Ordering[Score1])
-      extends DelegatingOptLattice[Label, Score1, A](underlying1) {
-
-  def getLabel(x : LatticeObject) : Label =
-    underlying.getLabel(x)
-
-  def toScore(x : LatticeObject) : Score1 =
-    mapping(underlying.getLabel(x))
-
-  override def withScore[Score2](mapping : Label => Score2)
-                                (implicit scoreOrder : Ordering[Score2])
-                               : OptLattice[Label, Score2] =
-    new ReScoredLattice[Label, Score, Score2, A](
-                        underlying, mapping, scoreOrder)
+  override def mapScore[Score1](mapping : Score => Score1)
+                               (implicit scoreOrder : Ordering[Score1])
+                              : OptLattice[Label, Score1] =
+    new MappedLattice[Label, Score1, LObject, A](
+                      underlying, labelFun, scoreFun andThen mapping, scoreOrder)
 
   override def toString : String =
-    "ReScored(" + underlying.toString + ")"
-
-  sanityCheck
-
-}
-
-////////////////////////////////////////////////////////////////////////////////
-
-class MapScoreLattice[Label, Score, Score1, A <: OptLattice[Label, Score]]
-                     (underlying1 : A,
-                      val mapping : Score => Score1,
-                      val scoreOrder : Ordering[Score1])
-      extends DelegatingOptLattice[Label, Score1, A](underlying1) {
-
-  def getLabel(x : LatticeObject) : Label =
-    underlying.getLabel(x)
-
-  def toScore(x : LatticeObject) : Score1 =
-    mapping(underlying.toScore(x))
-
-  override def withScore[Score2](mapping : Label => Score2)
-                                (implicit scoreOrder : Ordering[Score2])
-                               : OptLattice[Label, Score2] =
-    new ReScoredLattice[Label, Score, Score2, A](
-                        underlying, mapping, scoreOrder)
-
-  override def toString : String =
-    "MapScore(" + underlying.toString + ")"
+    "Mapped(" + underlying.toString + ")"
 
   sanityCheck
 
@@ -356,6 +325,9 @@ class InvertedLattice[Label, A <: Lattice[Label]] (val underlying : A)
     underlying.intermediate(upper, lower, 1.0 - position)
 
   def nodeCount : BigInt = underlying.nodeCount
+
+  private[lattopt] override def isRelativelyComplemented : Boolean =
+    underlying.isRelativelyComplemented
 
   def getLabel(x : LatticeObject) : Label =
     underlying.getLabel(x)

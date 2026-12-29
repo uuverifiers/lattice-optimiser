@@ -122,6 +122,16 @@ object LatticeLaws {
               ", join " + j + ", meet " + m
       }
 
+      law("isRelativelyComplemented") { (l, objs) =>
+        val os = objs.asInstanceOf[IndexedSeq[l.LatticeObject]]
+        import l.latticeOrder.lteq
+        for (_ <- Iterator(()); if l.isRelativelyComplemented;
+             x <- os.iterator; y <- os.iterator; if lteq(x, y);
+             z <- os.iterator; if lteq(y, z);
+             if !(os exists { c => l.meet(y, c) == x && l.join(y, c) == z }))
+        yield "no relative complement: " + x + ", " + y + ", " + z
+      }
+
       law("succ and pred") { (l, objs) =>
         val os = objs.asInstanceOf[IndexedSeq[l.LatticeObject]]
         import l.latticeOrder.lt
