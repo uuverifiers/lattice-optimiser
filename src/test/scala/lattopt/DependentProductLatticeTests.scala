@@ -81,6 +81,32 @@ object DependentProductLatticeTests extends Properties("DependentProductLattice"
     incomps.isEmpty
   }
 
+  /** The objects that are only covered by successors of <code>comp</code>
+   *  must not be checked for feasibility if there are other objects that
+   *  cover them */
+  property("no redundant feasibility checks") = {
+    var checkedA = Set[BitSet]()
+    var checkedB = Set[(BitSet, BitSet)]()
+
+    val lattice =
+      (BitSetLattice(3) filter { x => checkedA = checkedA + x; true }) flatMap {
+        x => BitSetLattice(4) filter { y =>
+               checkedB = checkedB + ((x, y)); true } map { y => (x, y) } }
+
+    val lower = lattice.bottom
+    val comp  =
+      (BitSet(0), BitSet(0, 1)).asInstanceOf[lattice.LatticeObject]
+    checkedA  = Set()
+    checkedB  = Set()
+    val res   =
+      (lattice.incomparableFeasibleObjects(lower, comp) map (
+         lattice getLabel _)).toSet
+
+    res == Set((BitSet(), BitSet(2)), (BitSet(), BitSet(3)),
+               (BitSet(1), BitSet()), (BitSet(2), BitSet())) &&
+    checkedA == Set(BitSet(1), BitSet(2)) && checkedB == res
+  }
+
   //////////////////////////////////////////////////////////////////////////////
   // Caching of the inner lattices
 

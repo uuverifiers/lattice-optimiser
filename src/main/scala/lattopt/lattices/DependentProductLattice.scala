@@ -29,7 +29,7 @@
 
 package lattopt.lattices;
 
-import lattopt.util.{RandomDataSource, Util}
+import lattopt.util.RandomDataSource
 
 import java.util.{LinkedHashMap => JLinkedHashMap, Map => JMap}
 
@@ -58,6 +58,7 @@ class DependentProductLattice[LabelA, LabelB, ScoreA, ScoreB,
       extends OptLattice[LabelB, (ScoreA, ScoreB)] {
 
   import DependentProductLattice.BLatticeCacheSize
+  import ProductLattice.coverNotBelow
 
   // has to be initialised before the first call to bLattice
   private val bLattices =
@@ -223,11 +224,6 @@ class DependentProductLattice[LabelA, LabelB, ScoreA, ScoreB,
       Iterator.empty
     } else if (latticeOrder.lteq(lowerBound, comp)) {
 
-      /*
-         Cover elements o such that
-         o1 and c1 are incomparable || o2 and c2 are incomparable
-       */
-  
       val (lowerBound1, lowerBound2) = lowerBound
       val (comp1,       comp2)       = comp
 
@@ -236,39 +232,26 @@ class DependentProductLattice[LabelA, LabelB, ScoreA, ScoreB,
       val lowerBound2_b = cb(b)(lowerBound2)
       val comp2_b       = cb(b)(comp2)
 
-      val incompLeft    = a.incomparableFeasibleObjects(lowerBound1, comp1)
-      val incompRight   = b.incomparableFeasibleObjects(lowerBound2_b, comp2_b)
+      // since lowerBound <= comp, this checks whether the components are equal
+      val equalLeft  = a.latticeOrder.lteq(comp1, lowerBound1)
+      val equalRight = b.latticeOrder.lteq(comp2_b, lowerBound2_b)
 
-      /* (o1 < c1) && (o2 > c2) */
+      /*
+         Cover elements o such that
+         o2 and c2 are incomparable || (o1 < c1) && (o2 > c2)
+       */
       val allIncompRight =
-        if (a.latticeOrder.lt(lowerBound1, comp1)) {
-          val rightSuccessors =
-            b.join(lowerBound2_b, comp2_b) match {
-              case `comp2_b` => b succ comp2_b
-              case x         => Iterator single x
-            }
+        coverNotBelow[LabelB, ScoreB, b.type](b)(
+                      lowerBound2_b, comp2_b, equalRight, !equalLeft)
 
-          Util.minObjects(incompRight ++ (rightSuccessors filter b.isFeasible))(
-                          b.latticeOrder)
-        } else {
-          incompRight
-        }
-  
-      /* (o1 > c1) && (o2 < c2) */
+      /*
+         Cover elements o such that
+         o1 and c1 are incomparable || (o1 > c1) && (o2 < c2)
+       */
       val allIncompLeft =
-        if (bBaseLattice.latticeOrder.lt(lowerBound2, comp2)) {
-          val leftSuccessors =
-            a.join(lowerBound1, comp1) match {
-              case `comp1` => a succ comp1
-              case x       => Iterator single x
-            }
+        coverNotBelow[LabelA, ScoreA, a.type](a)(
+                      lowerBound1, comp1, equalLeft, !equalRight)
 
-          Util.minObjects(incompLeft ++ (leftSuccessors filter a.isFeasible))(
-                          a.latticeOrder)
-        } else {
-          incompLeft
-        }
-  
       (for (x <- allIncompRight)
        yield (lowerBound1, cB(x))) ++
       (for (x <- allIncompLeft;

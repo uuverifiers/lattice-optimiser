@@ -326,6 +326,7 @@ object Benchmarks {
     maxSat(6, 20, 1) ++
     mus(5, 18, 1) ++
     network(6, 12, 4, 1) ++
+    network(6, 14, 10, 2) ++
     product(2, 32, 5, 1) ++
     product(12, 2, 6, 1) ++
     product(12, 5, 5, 1) ++

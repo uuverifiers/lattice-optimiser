@@ -97,6 +97,44 @@ object ProductLattice {
     res.result
   }
 
+  /**
+   * Given <code>lowerBound <= comp</code>, cover all feasible objects
+   * <code>o >= lowerBound</code> of one of the components of a product that
+   * are incomparable to <code>comp</code>, and if <code>above</code> is set
+   * also the feasible objects <code>o > comp</code>. The flag
+   * <code>equal</code> tells whether <code>lowerBound == comp</code>.
+   */
+  private[lattices] def coverNotBelow
+              [Label, Score, L <: OptLattice[Label, Score]]
+              (lattice : L)
+              (lowerBound : lattice.LatticeObject,
+               comp : lattice.LatticeObject,
+               equal : Boolean,
+               above : Boolean)
+            : Iterator[lattice.LatticeObject] = {
+    def successors = (lattice succ comp) filter (lattice isFeasible _)
+
+    if (equal) {
+      // no object above lowerBound is incomparable to comp, and the
+      // successors are incomparable to each other
+      if (above) successors else Iterator.empty
+    } else {
+      val incomp = lattice.incomparableFeasibleObjects(lowerBound, comp)
+
+      /*
+         If the lattice is relatively complemented, then the objects
+         o > comp are already covered by incomp: there is a c with
+         meet(comp, c) == lowerBound and join(comp, c) == o. Since
+         lowerBound < comp < o, this c is incomparable to comp, and it is
+         feasible because of c <= o.
+       */
+      if (above && !lattice.isRelativelyComplemented)
+        Util.minObjects(incomp ++ successors)(lattice.latticeOrder)
+      else
+        incomp
+    }
+  }
+
 }
 
 class ProductLattice[LabelA, LabelB, ScoreA, ScoreB,
@@ -104,6 +142,9 @@ class ProductLattice[LabelA, LabelB, ScoreA, ScoreB,
                      B <: OptLattice[LabelB, ScoreB]]
                     (val a : A, val b : B)
                     extends OptLattice[(LabelA, LabelB), (ScoreA, ScoreB)] {
+
+  import ProductLattice.coverNotBelow
+
   type LatticeObject = (a.LatticeObject, b.LatticeObject)
 
   override def toString =
@@ -260,42 +301,6 @@ class ProductLattice[LabelA, LabelB, ScoreA, ScoreB,
     } else {
       Iterator single lowerBound
     }
-
-  /**
-   * Given <code>lowerBound <= comp</code>, cover all feasible objects
-   * <code>o >= lowerBound</code> of one of the components that are
-   * incomparable to <code>comp</code>, and if <code>above</code> is set also
-   * the feasible objects <code>o > comp</code>.
-   */
-  private def coverNotBelow[Label, Score, L <: OptLattice[Label, Score]]
-                           (lattice : L)
-                           (lowerBound : lattice.LatticeObject,
-                            comp : lattice.LatticeObject,
-                            equal : Boolean,
-                            above : Boolean)
-                         : Iterator[lattice.LatticeObject] = {
-    def successors = (lattice succ comp) filter (lattice isFeasible _)
-
-    if (equal) {
-      // no object above lowerBound is incomparable to comp, and the
-      // successors are incomparable to each other
-      if (above) successors else Iterator.empty
-    } else {
-      val incomp = lattice.incomparableFeasibleObjects(lowerBound, comp)
-
-      /*
-         If the lattice is relatively complemented, then the objects
-         o > comp are already covered by incomp: there is a c with
-         meet(comp, c) == lowerBound and join(comp, c) == o. Since
-         lowerBound < comp < o, this c is incomparable to comp, and it is
-         feasible because of c <= o.
-       */
-      if (above && !lattice.isRelativelyComplemented)
-        Util.minObjects(incomp ++ successors)(lattice.latticeOrder)
-      else
-        incomp
-    }
-  }
 
   sanityCheck
 

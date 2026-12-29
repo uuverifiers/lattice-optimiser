@@ -84,6 +84,11 @@ Effect in the benchmarks, new relative to old, for products built with `*`:
 The number of calls is reduced if the factors themselves have a filter, since
 the redundant successors are no longer checked.
 
+`DependentProductLattice` uses the same optimisation. The benchmarks `network-*`
+contain dependent products of only two power-sets. If the inner lattices have a
+filter, 1% to 20% fewer calls are needed; with `cachedFilter`, up to 3% fewer.
+If the filter is applied to the product as a whole, the calls do not change.
+
 ## Order of the components
 
 `ProductLattice` first enumerates the objects that differ in the last component.
@@ -110,5 +115,4 @@ products are more often sums, so the order was left unchanged.
   `lattopt.bench.Benchmarks`. The first table and the comparison of component
   orders were computed with separate throwaway code.
 - Times vary between runs, and small differences are not meaningful.
-- Chains of `flatMap`, i.e., `DependentProductLattice`, were not evaluated.
-  Its `incomparableFeasibleObjects` still uses the previous implementation.
+- Products constructed by long chains of `flatMap` were not evaluated.
