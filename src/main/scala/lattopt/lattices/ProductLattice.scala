@@ -50,13 +50,18 @@ object ProductLattice {
     if (factors.isEmpty) {
       BitSetLattice(0) map (_ => IndexedSeq[Label]()) mapScore (_ => snum.zero)
     } else {
+      val n    = factors.size
       val tree = balancedTree(factors.toIndexedSeq)
-      new NAryProductLattice[Label, Score, OptLattice[_, _]](
-                             tree, factors.size, snum)
+      new MappedLattice[IndexedSeq[Label], Score,
+                        tree.LatticeObject, tree.type](
+                        tree,
+                        x => leaves[Label](tree getLabel x, n),
+                        x => leaves[Score](tree toScore x, n).sum,
+                        snum)
     }
 
   /** Size of the left sub-tree of a balanced tree with n leaves */
-  private[lattices] def leftSize(n : Int) : Int = n / 2
+  private def leftSize(n : Int) : Int = n / 2
 
   private def balancedTree(factors : IndexedSeq[OptLattice[_, _]])
                          : OptLattice[_, _] =
@@ -73,57 +78,26 @@ object ProductLattice {
                           : OptLattice[_, _] =
     a * b
 
-}
-
-/**
- * Product of <code>size</code> lattices, given as a balanced tree of binary
- * products. This class translates the nested pairs that are the labels and
- * scores of the tree to sequences of labels, and to the sum of the scores.
- */
-class NAryProductLattice[Label, Score, A <: OptLattice[_, _]] private[lattices]
-                        (tree : A, val size : Int, snum : Numeric[Score])
-      extends DelegatingOptLattice[IndexedSeq[Label], Score, A](tree) {
-
-  import ProductLattice.leftSize
-
-  val scoreOrder : Ordering[Score] = snum
-
-  // labels can be pairs themselves, so that the number of leaves is needed to
-  // recognise the leaves of the tree
-
-  def getLabel(x : LatticeObject) : IndexedSeq[Label] = {
-    val res = Vector.newBuilder[Label]
-    def collect(label : Any, n : Int) : Unit =
+  /**
+   * Extract the leaves of a balanced tree that is represented using nested
+   * pairs. The leaves can be pairs themselves, so that their number
+   * <code>n</code> is needed to recognise them.
+   */
+  private def leaves[A](tree : Any, n : Int) : IndexedSeq[A] = {
+    val res = Vector.newBuilder[A]
+    def collect(t : Any, n : Int) : Unit =
       if (n == 1) {
-        res += label.asInstanceOf[Label]
+        res += t.asInstanceOf[A]
       } else {
-        val (left, right) = label.asInstanceOf[(Any, Any)]
+        val (left, right) = t.asInstanceOf[(Any, Any)]
         collect(left, leftSize(n))
         collect(right, n - leftSize(n))
       }
-    collect(underlying getLabel x, size)
+    collect(tree, n)
     res.result
   }
 
-  def toScore(x : LatticeObject) : Score = {
-    def sum(score : Any, n : Int) : Score =
-      if (n == 1) {
-        score.asInstanceOf[Score]
-      } else {
-        val (left, right) = score.asInstanceOf[(Any, Any)]
-        snum.plus(sum(left, leftSize(n)), sum(right, n - leftSize(n)))
-      }
-    sum(underlying toScore x, size)
-  }
-
-  override def toString : String =
-    "NAryProduct(" + underlying + ")"
-
-  sanityCheck
-
 }
-
-////////////////////////////////////////////////////////////////////////////////
 
 class ProductLattice[LabelA, LabelB, ScoreA, ScoreB,
                      A <: OptLattice[LabelA, ScoreA],

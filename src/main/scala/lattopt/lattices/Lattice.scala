@@ -179,7 +179,8 @@ trait OptLattice[Label, Score] extends Lattice[Label] {
    * method
    */
   def map[Label1](mapping : Label => Label1) : OptLattice[Label1, Score] =
-    new RelabeledLattice(this, mapping)
+    new MappedLattice[Label1, Score, LatticeObject, this.type](
+                      this, x => mapping(getLabel(x)), x => toScore(x), scoreOrder)
 
   /**
    * Choose the score of objects as a function of the labels
@@ -187,8 +188,8 @@ trait OptLattice[Label, Score] extends Lattice[Label] {
   def withScore[Score1](mapping : Label => Score1)
                        (implicit scoreOrder : Ordering[Score1])
                       : OptLattice[Label, Score1] =
-    new ReScoredLattice[Label, Score, Score1, this.type](
-                        this, mapping, scoreOrder)
+    new MappedLattice[Label, Score1, LatticeObject, this.type](
+                      this, x => getLabel(x), x => mapping(getLabel(x)), scoreOrder)
 
   /**
    * Choose the score of objects as a function of the previous score
@@ -196,8 +197,8 @@ trait OptLattice[Label, Score] extends Lattice[Label] {
   def mapScore[Score1](mapping : Score => Score1)
                        (implicit scoreOrder : Ordering[Score1])
                       : OptLattice[Label, Score1] =
-    new MapScoreLattice[Label, Score, Score1, this.type](
-                        this, mapping, scoreOrder)
+    new MappedLattice[Label, Score1, LatticeObject, this.type](
+                      this, x => getLabel(x), x => mapping(toScore(x)), scoreOrder)
 
   /**
    * Filter out objects of the lattice by updating the

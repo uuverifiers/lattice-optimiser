@@ -86,4 +86,38 @@ object ProductLatticeTests extends Properties("ProductLattice") {
     (r1 forall { case (x, score) => score == widths.sum - 3 })
   }
 
+  /** Compare scores with the scores of the individual elements */
+  property("n-ary products with scores") = Prop.delay {
+    val scores = List(List(3, 0), List(), List(1, 5, 2))
+    val names  = List("a", "b", "c")
+    val bits   = BitSetLattice.productWithScores(scores)
+    val sets   = PowerSetLattice.productWithScores(scores map (names zip _))
+    val nary   = ProductLattice(scores map (BitSetLattice.withScores(_)))
+
+    def expected(x : Seq[BitSet]) =
+      (for ((bs, ss) <- x zip scores; n <- bs.toList) yield ss(n)).sum
+
+    (bits.objectIterator forall { x =>
+       bits.toScore(x) == expected(bits getLabel x) }) &&
+    (nary.objectIterator forall { x =>
+       nary.toScore(x) == expected(nary getLabel x) }) &&
+    (sets.objectIterator forall { x =>
+       sets.toScore(x) ==
+         expected(sets.getLabel(x) map { s => BitSet((s map (names indexOf _)).toSeq : _*) })
+     }) &&
+    bits.iterator.toSet == nary.iterator.toSet &&
+    sets.iterator.toSet.size == 32
+  }
+
+  /** <code>map</code>, <code>withScore</code>, and <code>mapScore</code> refer
+   *  to the current labels and scores, regardless of their order */
+  property("changing labels and scores") = Prop.delay {
+    val l1 = BitSetLattice(3) map (_.sum) withScore (_ * 2) map (_ + 1)
+    val l2 = l1 mapScore (_ + 5)
+    val l3 = l2 withScore (_ * 10)
+    (l1.getLabel(l1.top), l1.toScore(l1.top)) == ((4, 6)) &&
+    (l2.getLabel(l2.top), l2.toScore(l2.top)) == ((4, 11)) &&
+    (l3.getLabel(l3.top), l3.toScore(l3.top)) == ((4, 40))
+  }
+
 }

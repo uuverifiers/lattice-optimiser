@@ -75,6 +75,7 @@ object LatticeLawsTests extends Properties("LatticeLaws") {
   opt("withScore")  (BitSetLattice(5) withScore (_.sum))
   opt("mapScore")   (BitSetLattice(5) mapScore (_ / 2))
   opt("map")        (BitSetLattice(5) map (_.size))
+  opt("BitSet.withScores") (BitSetLattice.withScores(List(3, 0, 1, 1)))
 
   //////////////////////////////////////////////////////////////////////////////
   // Filters
@@ -190,6 +191,12 @@ object LatticeLawsTests extends Properties("LatticeLaws") {
       !(x(0)(1) && x(2)(0)) && !(x(1)(0) && x(1)(1)) })
   opt("PowerSet.product")(
     PowerSetLattice.product(List(List("a", "b"), List(), List("a", "c", "d"))))
+
+  opt("BitSet.productWithScores")(
+    BitSetLattice.productWithScores(List(List(3, 0), List(), List(1, 1, 2))))
+  opt("PowerSet.productWithScores")(
+    PowerSetLattice.productWithScores(
+      List(List("a" -> 3, "b" -> 0), List(), List("a" -> 1, "c" -> 1))))
 
   opt("n-ary product()")      (ProductLattice(List[OptLattice[BitSet, Int]]()))
   opt("n-ary product, 1 factor")(ProductLattice(List(BitSetLattice(3))))

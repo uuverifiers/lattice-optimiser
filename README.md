@@ -116,10 +116,13 @@ components:
 | `PowerSetLattice.withScores(pairs)` | subsets of the first components | ⊆ | sum of the second components |
 | `PowerSetLattice.inverted(elements)` | subsets of `elements` | ⊇ | number of elements left out |
 | `PowerSetLattice.invertedWithCosts(pairs)` | subsets of the first components | ⊇ | negated sum of the second components |
+| `BitSetLattice.withScores(scores)` | subsets of `{0, ..., n-1}` for `n` scores, as `BitSet` | ⊆ | sum of the scores of the elements |
 | `BitSetLattice.product(widths)` | sequences of `BitSet`s, one for each width | ⊆ for each component | total size |
+| `BitSetLattice.productWithScores(scores)` | the same, for one sequence of scores for each component | ⊆ for each component | sum of the scores of all elements |
 | `PowerSetLattice.product(sets)` | sequences of subsets, one for each element of `sets` | ⊆ for each component | total size |
+| `PowerSetLattice.productWithScores(sets)` | the same, for sequences of pairs | ⊆ for each component | sum of the second components |
 
-The scores and costs in `pairs` must not be negative, since the score is not
+The given scores and costs must not be negative, since the score is not
 monotone otherwise.
 
 There is also an `IntervalLattice`, which is work in progress and cannot be used with
