@@ -46,7 +46,8 @@ object IncomparablesSolver {
 }
 
 /**
- * Class to compute incomparable feasible objects in a lattice.
+ * Class to compute incomparable feasible objects in a lattice. The algorithm
+ * and its correctness are explained in <code>doc/search.md</code>.
  */
 class IncomparablesSolver[A <: OptLattice[_, _], LatticeObject]
                          (val lattice : A) {
@@ -55,13 +56,10 @@ class IncomparablesSolver[A <: OptLattice[_, _], LatticeObject]
   import lattice.{LatticeObject => LObject, latticeOrder => order}
 
   /**
-   * The constraints. Constraints that often lead to backtracking are moved to
-   * the beginning of the buffer, and are then considered first.
+   * The constraints, starting with the most recent one. In experiments, more
+   * predicate calls were needed when starting with the oldest one.
    */
-  private val comps   = new ArrayBuffer[LObject]
-  private val btCount = new ArrayBuffer[Int]
-
-  private var backtrackCount = 0
+  private var comps : List[LObject] = List()
 
   /**
    * Objects <code>x</code> such that no feasible object <code>s &gt;= x</code>
@@ -86,10 +84,8 @@ class IncomparablesSolver[A <: OptLattice[_, _], LatticeObject]
    * <code>findIncomparableObject</code> will only return objects
    * that are incomparable to all objects added using this method.
    */
-  def addConstraint(comp : LatticeObject) : Unit = {
-    comps.insert(0, comp.asInstanceOf[LObject])
-    btCount.insert(0, 0)
-  }
+  def addConstraint(comp : LatticeObject) : Unit =
+    comps = comp.asInstanceOf[LObject] :: comps
 
   /**
    * Given a feasible element <code>lowerBound</code>, compute some
@@ -120,52 +116,19 @@ class IncomparablesSolver[A <: OptLattice[_, _], LatticeObject]
       // The lower bound can be above some constraint, in which case no
       // solutions exist.
       if (!(comps exists (order.lteq(_, lowerBound)))) {
-        val violated = (comps filter (order.lteq(lowerBound, _))).toIndexedSeq
+        val violated = comps filter (order.lteq(lowerBound, _))
         if (violated.isEmpty)
           return Some(lowerBound)
 
         val it = lattice.notBelow(lowerBound, violated)
-        if (it.hasNext) {
-          while (res.isEmpty && it.hasNext)
-            res = solve(it.next())
-        } else {
-          backtrack(comps indexWhere (order.lteq(lowerBound, _)))
-        }
+        while (res.isEmpty && it.hasNext)
+          res = solve(it.next())
       }
 
       if (res.isEmpty && recursionCount - startCount >= MinSteps)
         addExhausted(lowerBound)
       res
     }
-  }
-
-  /**
-   * Record that the constraint with index <code>ind</code> has led to
-   * backtracking, and move it before the constraints with smaller counts. This
-   * is only done for constraints that cannot be satisfied at all, not if the
-   * search failed later because of other constraints.
-   */
-  private def backtrack(ind : Int) : Unit = {
-    val count = btCount(ind) + 1
-    btCount(ind) = count
-
-    var newInd = ind
-    while (newInd > 0 && btCount(newInd - 1) <= count)
-      newInd = newInd - 1
-
-    if (newInd < ind) {
-      val c = comps(ind)
-      comps remove ind
-      comps.insert(newInd, c)
-
-      btCount remove ind
-      btCount.insert(newInd, count)
-    }
-
-    backtrackCount = backtrackCount + 1
-    if (backtrackCount % 100 == 0)
-      for (i <- 0 until btCount.size)
-        btCount(i) = btCount(i) / 2
   }
 
   //////////////////////////////////////////////////////////////////////////////
