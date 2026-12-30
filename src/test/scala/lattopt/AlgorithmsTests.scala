@@ -181,8 +181,8 @@ object AlgorithmsTests extends Properties("Algorithms") {
   }
 
   // [10, 10] is incomparable to [6, 8], but has to be extended to [4, 10] or
-  // [10, 21] to exceed [5, 20]. The range is so big that the constraints are not
-  // sorted by their size.
+  // [10, 21] to exceed [5, 20]. The range is so big that the constraints are
+  // not sorted by their size.
   property("incomparableFeasibleObjects3") = {
     implicit val randomData = new SeededRandomDataSource(1)
 
@@ -220,7 +220,7 @@ object AlgorithmsTests extends Properties("Algorithms") {
   property("IncomparablesSolver") =
     smallLattices forall { lattice =>
       forallConstraints(lattice) { comps =>
-        correctSolver(lattice)(comps)
+        correctSolver(lattice, 100)(comps)
       }
     }
 
@@ -232,20 +232,25 @@ object AlgorithmsTests extends Properties("Algorithms") {
 
     (0 until 100) forall { seed =>
       val rand = new Random(seed)
-      correctSolver(lattice)(List.fill(15)(objs(rand nextInt objs.size)))
+      val comps = List.fill(15)(objs(rand nextInt objs.size))
+      // with a small limit, stored objects have to be removed again
+      correctSolver(lattice, 100)(comps) && correctSolver(lattice, 2)(comps)
     }
   }
 
   /**
    * Add the constraints one by one, and check the result of
-   * <code>IncomparablesSolver</code> after each step
+   * <code>IncomparablesSolver</code> after each step. The solver stores at
+   * most <code>limit</code> exhausted objects.
    */
-  private def correctSolver(lattice : OptLattice[_, _])
+  private def correctSolver(lattice : OptLattice[_, _], limit : Int)
                            (comps : List[lattice.LatticeObject]) : Boolean = {
     import lattice.latticeOrder.tryCompare
     val feasible = lattice.feasibleObjectIterator.toList
     val solver   =
-      new IncomparablesSolver[OptLattice[_, _], lattice.LatticeObject](lattice)
+      new IncomparablesSolver[OptLattice[_, _], lattice.LatticeObject](lattice) {
+        override private[lattopt] def maxExhausted = limit
+      }
 
     (1 to comps.size) forall { n =>
       solver addConstraint comps(n - 1)

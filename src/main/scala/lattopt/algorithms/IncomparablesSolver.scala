@@ -35,12 +35,11 @@ import scala.collection.mutable.ArrayBuffer
 
 object IncomparablesSolver {
 
-  /** Maximum number of exhausted objects that are stored */
-  private val MaxExhausted = 100
-
   /**
    * Exhausted objects are only stored if at least this number of recursive
-   * calls was needed to discover that no solution exists
+   * calls was needed to discover that no solution exists. Storing all objects
+   * would be too slow for lattices in which many objects have to be
+   * enumerated, for instance intervals with a big range.
    */
   private val MinSteps = 5
 
@@ -52,7 +51,7 @@ object IncomparablesSolver {
 class IncomparablesSolver[A <: OptLattice[_, _], LatticeObject]
                          (val lattice : A) {
 
-  import IncomparablesSolver.{MaxExhausted, MinSteps}
+  import IncomparablesSolver.MinSteps
   import lattice.{LatticeObject => LObject,
                   latticeOrder => order,
                   incomparableFeasibleObjects => incompFeasibles}
@@ -70,9 +69,17 @@ class IncomparablesSolver[A <: OptLattice[_, _], LatticeObject]
    * Objects <code>x</code> such that no feasible object <code>s &gt;= x</code>
    * is incomparable to all constraints. This remains the case when further
    * constraints are added, and does not depend on the lower bound of the
-   * search, so that the objects can be kept between calls.
+   * search, so that the objects can be kept between calls. The buffer
+   * <code>useCount</code> tells how often each of the objects was used to stop
+   * the search.
    */
   private val exhausted = new ArrayBuffer[LObject]
+  private val useCount  = new ArrayBuffer[Int]
+
+  /** Maximum number of exhausted objects that are stored, at least one */
+  private[lattopt] def maxExhausted : Int = 100
+
+  private var evictionCount = 0
 
   private var recursionCount = 0L
 
@@ -108,7 +115,7 @@ class IncomparablesSolver[A <: OptLattice[_, _], LatticeObject]
     val startCount = recursionCount
     recursionCount = recursionCount + 1
 
-    if (exhausted exists (order.lteq(_, lowerBound))) {
+    if (isExhausted(lowerBound)) {
       None
     } else {
       var res : Option[LObject] = None
@@ -138,7 +145,9 @@ class IncomparablesSolver[A <: OptLattice[_, _], LatticeObject]
 
   /**
    * Record that the constraint with index <code>ind</code> has led to
-   * backtracking, and move it before the constraints with smaller counts.
+   * backtracking, and move it before the constraints with smaller counts. This
+   * is only done for constraints that cannot be satisfied at all, not if the
+   * search failed later because of other constraints.
    */
   private def backtrack(ind : Int) : Unit = {
     val count = btCount(ind) + 1
@@ -165,25 +174,48 @@ class IncomparablesSolver[A <: OptLattice[_, _], LatticeObject]
 
   //////////////////////////////////////////////////////////////////////////////
 
+  private def isExhausted(obj : LObject) : Boolean = {
+    val ind = exhausted indexWhere (order.lteq(_, obj))
+    if (ind >= 0)
+      useCount(ind) = useCount(ind) + 1
+    ind >= 0
+  }
+
   /**
-   * Store an exhausted object, and remove the existing objects that are
-   * implied by it. Storing all objects would be too slow for lattices in which
-   * many objects have to be enumerated, for instance intervals with a big
-   * range.
+   * Store an exhausted object. The object replaces the existing objects that
+   * are implied by it, and inherits their counts. If there are too many
+   * objects, then the one that was used least often is removed, or the oldest
+   * one of those.
    */
   private def addExhausted(obj : LObject) : Unit = {
-    var i, j = 0
+    var count = 0
+    var i, j  = 0
     while (i < exhausted.size) {
-      if (!order.lteq(obj, exhausted(i))) {
+      if (order.lteq(obj, exhausted(i))) {
+        count = count + useCount(i)
+      } else {
         exhausted(j) = exhausted(i)
+        useCount(j)  = useCount(i)
         j = j + 1
       }
       i = i + 1
     }
     exhausted.remove(j, exhausted.size - j)
+    useCount.remove(j, useCount.size - j)
 
-    if (exhausted.size < MaxExhausted)
-      exhausted += obj
+    if (exhausted.size >= maxExhausted) {
+      val ind = useCount indexOf useCount.min
+      exhausted remove ind
+      useCount remove ind
+
+      evictionCount = evictionCount + 1
+      if (evictionCount % 100 == 0)
+        for (i <- 0 until useCount.size)
+          useCount(i) = useCount(i) / 2
+    }
+
+    exhausted += obj
+    useCount  += count
   }
 
 }
