@@ -94,7 +94,7 @@ object ProductLattice {
         collect(right, n - leftSize(n))
       }
     collect(tree, n)
-    res.result
+    res.result()
   }
 
   /**

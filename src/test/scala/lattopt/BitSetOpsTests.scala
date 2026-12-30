@@ -64,7 +64,7 @@ object BitSetOpsTests extends Properties("BitSetOps") {
     val bounds = List(0, 1, 5, 63, 64, 65, 127, 128, 129, 192, 300)
 
     (0 until 100) forall { _ =>
-      val x = BitSet((0 until 300) filter { _ => rand.nextBoolean } : _*)
+      val x = BitSet((0 until 300) filter { _ => rand.nextBoolean() } : _*)
       List(x, x filter (_ < 70), BitSet()) forall { y =>
         bounds forall { from =>
           bounds forall { width =>
