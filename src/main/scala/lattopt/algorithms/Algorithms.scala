@@ -220,7 +220,10 @@ object Algorithms {
 
     // TODO: filter objects based on previously returned objects
 
-    incompHelp(lowerBound, compsSorted)
+    // objects that are incomparable to a constraint can become greater than
+    // the constraint because of later constraints
+    incompHelp(lowerBound, compsSorted) filterNot {
+      obj => compsSorted exists (order.lteq(_, obj)) }
   }
 
   /**
@@ -264,7 +267,10 @@ object Algorithms {
 
     // TODO: filter objects based on previously returned objects
 
-    incompHelp(lowerBound, compsSorted)
+    // objects that are incomparable to a constraint can become greater than
+    // the constraint because of later constraints
+    incompHelp(lowerBound, compsSorted) filterNot {
+      obj => compsSorted exists (order.lteq(_, obj)) }
   }
 
   /**

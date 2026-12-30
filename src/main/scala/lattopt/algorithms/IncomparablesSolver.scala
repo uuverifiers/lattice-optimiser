@@ -33,124 +33,157 @@ import lattopt.lattices._
 
 import scala.collection.mutable.ArrayBuffer
 
+object IncomparablesSolver {
+
+  /** Maximum number of exhausted objects that are stored */
+  private val MaxExhausted = 100
+
+  /**
+   * Exhausted objects are only stored if at least this number of recursive
+   * calls was needed to discover that no solution exists
+   */
+  private val MinSteps = 5
+
+}
+
 /**
  * Class to compute incomparable feasible objects in a lattice.
  */
 class IncomparablesSolver[A <: OptLattice[_, _], LatticeObject]
                          (val lattice : A) {
 
+  import IncomparablesSolver.{MaxExhausted, MinSteps}
   import lattice.{LatticeObject => LObject,
                   latticeOrder => order,
                   incomparableFeasibleObjects => incompFeasibles}
 
-  private var N       = 0
+  /**
+   * The constraints. Constraints that often lead to backtracking are moved to
+   * the beginning of the buffer, and are then considered first.
+   */
   private val comps   = new ArrayBuffer[LObject]
   private val btCount = new ArrayBuffer[Int]
 
+  private var backtrackCount = 0
+
+  /**
+   * Objects <code>x</code> such that no feasible object <code>s &gt;= x</code>
+   * is incomparable to all constraints. This remains the case when further
+   * constraints are added, and does not depend on the lower bound of the
+   * search, so that the objects can be kept between calls.
+   */
+  private val exhausted = new ArrayBuffer[LObject]
+
+  private var recursionCount = 0L
+
   /**
    * Add a constraint; subsequent calls to
-   * <code>findIncomparableobject</code> will only return objects
+   * <code>findIncomparableObject</code> will only return objects
    * that are incomparable to all objects added using this method.
    */
   def addConstraint(comp : LatticeObject) : Unit = {
     comps.insert(0, comp.asInstanceOf[LObject])
     btCount.insert(0, 0)
-    N = comps.size
   }
 
   /**
    * Given a feasible element <code>lowerBound</code>, compute some
    * feasible object <code>s &gt;= lowerBound</code>
-   * that is <ol> <li> incomparable to all objects in
-   * <code>comps</code>. Return <code>None</code> if no such object
+   * that is incomparable to all objects added using
+   * <code>addConstraint</code>. Return <code>None</code> if no such object
    * exists.
    */
   def findIncomparableObject(lowerBound : LatticeObject)
                            : Option[LatticeObject] = {
     assert(lattice isFeasible lowerBound.asInstanceOf[LObject])
-    recursionCount = 0
-    backtrackCount = 0
-    val res = solve(lowerBound.asInstanceOf[LObject], 0)
-
-//    println("#recursions: " + recursionCount)
-//    println(btCount.toList)
-
-    res map (_.asInstanceOf[LatticeObject])
+    solve(lowerBound.asInstanceOf[LObject]) map (_.asInstanceOf[LatticeObject])
   }
 
-  private var recursionCount = 0
-  private var backtrackCount = 0
-
-  private def incRecursionCount : Unit = {
+  /**
+   * Recursively search for a feasible incomparable object. In each step, the
+   * lower bound is replaced by objects that are not below the first
+   * constraint that is violated.
+   */
+  private def solve(lowerBound : LObject) : Option[LObject] = {
+    val startCount = recursionCount
     recursionCount = recursionCount + 1
-  }
 
-  private def incBacktrackCount : Unit = {
-    backtrackCount = backtrackCount + 1
-    if (backtrackCount % 100 == 0) {
-      var i = 0
-      while (i < N) {
-        btCount(i) = btCount(i) / 2
-        i = i + 1
+    if (exhausted exists (order.lteq(_, lowerBound))) {
+      None
+    } else {
+      var res : Option[LObject] = None
+
+      // Objects that are incomparable to a constraint can have successors
+      // that are above the constraint, so that all constraints have to be
+      // checked again. No solutions exist above such successors.
+      if (!(comps exists (order.lteq(_, lowerBound)))) {
+        val ind = comps indexWhere (order.lteq(lowerBound, _))
+        if (ind < 0)
+          return Some(lowerBound)
+
+        val it = incompFeasibles(lowerBound, comps(ind))
+        if (it.hasNext) {
+          while (res.isEmpty && it.hasNext)
+            res = solve(it.next())
+        } else {
+          backtrack(ind)
+        }
       }
+
+      if (res.isEmpty && recursionCount - startCount >= MinSteps)
+        addExhausted(lowerBound)
+      res
     }
   }
 
   /**
-   * Recursively search for a feasible incomparable object. This function
-   * will try to reorder the <code>comps, btCount</code> buffers dynamically
-   * to have the objects that tend to be conflicting in the beginning of the
-   * buffers.
+   * Record that the constraint with index <code>ind</code> has led to
+   * backtracking, and move it before the constraints with smaller counts.
    */
-  private def solve(currentLowerBound : LObject, n : Int) : Option[LObject] = {
-    incRecursionCount
-    if (n == N) {
-      Some(currentLowerBound)
-    } else {
-      val it = incompFeasibles(currentLowerBound, comps(n))
-      if (it.hasNext) {
-        var obj = it.next()
-        var res = solve(obj, n + 1)
-        while (res.isEmpty && it.hasNext) {
-          obj = it.next()
-          res = solve(obj, n + 1)
-        }
+  private def backtrack(ind : Int) : Unit = {
+    val count = btCount(ind) + 1
+    btCount(ind) = count
 
-        if (res.isEmpty) {
-//          println("backtracking")
+    var newInd = ind
+    while (newInd > 0 && btCount(newInd - 1) <= count)
+      newInd = newInd - 1
 
-          var maxCount = btCount(n)
-          var maxCountIndex = n
+    if (newInd < ind) {
+      val c = comps(ind)
+      comps remove ind
+      comps.insert(newInd, c)
 
-          var i = n + 1
-          while (i < N) {
-            val k = btCount(i)
-            if (k > maxCount) {
-              maxCount = k
-              maxCountIndex = i
-            }
-            i = i + 1
-          }
-
-          if (maxCountIndex > n) {
-//            println("reordering")
-
-            val c = comps(maxCountIndex)
-            comps remove maxCountIndex
-            comps.insert(n, c)
-
-            btCount remove maxCountIndex
-            btCount.insert(n, maxCount)
-          }
-        }
-
-        res
-      } else {
-        btCount(n) = btCount(n) + 1
-        incBacktrackCount
-        None
-      }
+      btCount remove ind
+      btCount.insert(newInd, count)
     }
+
+    backtrackCount = backtrackCount + 1
+    if (backtrackCount % 100 == 0)
+      for (i <- 0 until btCount.size)
+        btCount(i) = btCount(i) / 2
+  }
+
+  //////////////////////////////////////////////////////////////////////////////
+
+  /**
+   * Store an exhausted object, and remove the existing objects that are
+   * implied by it. Storing all objects would be too slow for lattices in which
+   * many objects have to be enumerated, for instance intervals with a big
+   * range.
+   */
+  private def addExhausted(obj : LObject) : Unit = {
+    var i, j = 0
+    while (i < exhausted.size) {
+      if (!order.lteq(obj, exhausted(i))) {
+        exhausted(j) = exhausted(i)
+        j = j + 1
+      }
+      i = i + 1
+    }
+    exhausted.remove(j, exhausted.size - j)
+
+    if (exhausted.size < MaxExhausted)
+      exhausted += obj
   }
 
 }
