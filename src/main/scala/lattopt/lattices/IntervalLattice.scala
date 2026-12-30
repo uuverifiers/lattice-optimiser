@@ -45,59 +45,69 @@ object IntervalLattice {
             infinite : Boolean = true) =
     new IntervalLattice(lowerLimit, upperLimit, infinite)
 
+  /** The numbers <code>start, start + step, ...</code> up to <code>end</code> */
+  private def bigIterator(start: BigInt, end: BigInt, step: BigInt = 1) =
+    Iterator.iterate(start)(_ + step).takeWhile(_ <= end)
+
+  /** Randomly pick a number in the range <code>[0, bound)</code> */
+  private def randomBelow(bound : BigInt)
+                         (implicit randomData : RandomDataSource) : BigInt = {
+    // use more bits than necessary, to pick all numbers equally often
+    val chunks = bound.bitLength / 30 + 2
+    val random = (0 until chunks).foldLeft(BigInt(0)) {
+      case (r, _) => (r << 30) + randomData.nextInt(1 << 30)
+    }
+    (random * bound) >> (30 * chunks)
+  }
+
+  /** Compute <code>distance * position</code>, rounded up */
+  private def fraction(distance : BigInt, position : Double) : BigInt =
+    BigInt(new JBigDecimal(position)
+             .multiply(new JBigDecimal(distance.bigInteger))
+             .setScale(0, RoundingMode.CEILING).toBigInteger)
+
 }
 
 /**
- * Lattice of intervals, ordered by inclusion. Intervals are represented by
- * their lower and upper limits, where <code>None</code> means that there is no
- * limit; <code>bottom</code> is the empty interval. The score of an interval
- * is its rank in the lattice: the number of points of the range that it
- * contains, plus one for each direction in which it is unbounded.
+ * Lattice of intervals, ordered by inclusion. Lattice objects are the pairs of
+ * the lower and the upper limit; the numbers <code>lowerLimit - 1</code> and
+ * <code>upperLimit + 1</code> next to the range represent the missing limits
+ * of infinite intervals. In labels, missing limits are <code>None</code>.
+ * <code>bottom</code> is the empty interval. The score of an interval is its
+ * rank in the lattice: the number of points of the range that it contains,
+ * plus one for each direction in which it is unbounded.
  */
 class IntervalLattice protected (val lowerLimit : BigInt,
                                  val upperLimit : BigInt,
                                  val infinite : Boolean)
   extends OptLattice[(Option[BigInt], Option[BigInt]), BigInt] {
 
+  import IntervalLattice.{bigIterator, fraction, randomBelow}
+
   require(lowerLimit <= upperLimit)
 
-  type LatticeObject = (Option[BigInt], Option[BigInt])
+  type LatticeObject = (BigInt, BigInt)
 
-  def isEmpty(x: LatticeObject) : Boolean = x match {
-    case (Some(a), Some(b)) => a > b
-    case _ => false
-  }
+  def isEmpty(x: LatticeObject) : Boolean = x._1 > x._2
 
-  def isUniversal(x: LatticeObject) : Boolean = x match {
-    case (None, None) => true
-    case _ => false
-  }
+  def isUniversal(x: LatticeObject) : Boolean =
+    x._1 < lowerLimit && x._2 > upperLimit
 
   override def toString =
     "[" + lowerLimit + ", " + upperLimit + "]"
 
-  //////////////////////////////////////////////////////////////////////////////
-  // In computations, the missing limits of infinite intervals are represented
-  // by the numbers next to the range
-
+  /** The smallest lower limit, and the greatest upper limit of intervals */
   private val minLower = if (infinite) lowerLimit - 1 else lowerLimit
   private val maxUpper = if (infinite) upperLimit + 1 else upperLimit
-
-  private def lower(x : LatticeObject) : BigInt = x._1 getOrElse minLower
-  private def upper(x : LatticeObject) : BigInt = x._2 getOrElse maxUpper
 
   /**
    * The interval with the given limits, which is empty if it does not contain
    * any points of the range.
    */
   private def interval(a : BigInt, b : BigInt) : LatticeObject =
-    if (a > b || a > upperLimit || b < lowerLimit)
-      bottom
-    else
-      (if (a < lowerLimit) None else Some(a),
-       if (b > upperLimit) None else Some(b))
+    if (a > b || a > upperLimit || b < lowerLimit) bottom else (a, b)
 
-  val bottom : LatticeObject = (Some(BigInt(1)), Some(BigInt(0)))
+  val bottom : LatticeObject = (BigInt(1), BigInt(0))
   val top    : LatticeObject = interval(minLower, maxUpper)
 
   //////////////////////////////////////////////////////////////////////////////
@@ -114,15 +124,20 @@ class IntervalLattice protected (val lowerLimit : BigInt,
 
     def lteq(x: LatticeObject, y: LatticeObject) =
       isEmpty(x) ||
-      (!isEmpty(y) && lower(y) <= lower(x) && upper(x) <= upper(y))
+      (!isEmpty(y) && y._1 <= x._1 && x._2 <= y._2)
   }
 
   val scoreOrder : Ordering[BigInt] = Ordering.BigInt
 
-  def getLabel(x: LatticeObject) = x
+  def getLabel(x: LatticeObject) : (Option[BigInt], Option[BigInt]) =
+    if (isEmpty(x))
+      (Some(x._1), Some(x._2))
+    else
+      (if (x._1 < lowerLimit) None else Some(x._1),
+       if (x._2 > upperLimit) None else Some(x._2))
 
   def toScore(x : LatticeObject) : BigInt =
-    if (isEmpty(x)) 0 else upper(x) - lower(x) + 1
+    if (isEmpty(x)) 0 else x._2 - x._1 + 1
 
   def isFeasible(x : LatticeObject) : Boolean = true
 
@@ -134,13 +149,13 @@ class IntervalLattice protected (val lowerLimit : BigInt,
     else if (isEmpty(y))
       x
     else
-      interval(lower(x) min lower(y), upper(x) max upper(y))
+      interval(x._1 min y._1, x._2 max y._2)
 
   def meet(x: LatticeObject, y: LatticeObject): LatticeObject =
     if (isEmpty(x) || isEmpty(y))
       bottom
     else
-      interval(lower(x) max lower(y), upper(x) min upper(y))
+      interval(x._1 max y._1, x._2 min y._2)
 
   def nodeCount: BigInt = {
     val points = upperLimit - lowerLimit + 1
@@ -149,21 +164,17 @@ class IntervalLattice protected (val lowerLimit : BigInt,
     (if (infinite) 2 * points + 1 else 0)  // infinite intervals
   }
 
-  /** The numbers <code>start, start + step, ...</code> up to <code>end</code> */
-  private def bigIterator(start: BigInt, end: BigInt, step: BigInt = 1) =
-    Iterator.iterate(start)(_ + step).takeWhile(_ <= end)
-
   /** The interval extended by one step downwards, if that is possible */
   private def extendLower(x : LatticeObject) : Iterator[LatticeObject] =
-    if (lower(x) > minLower)
-      Iterator single interval(lower(x) - 1, upper(x))
+    if (x._1 > minLower)
+      Iterator single interval(x._1 - 1, x._2)
     else
       Iterator.empty
 
   /** The interval extended by one step upwards, if that is possible */
   private def extendUpper(x : LatticeObject) : Iterator[LatticeObject] =
-    if (upper(x) < maxUpper)
-      Iterator single interval(lower(x), upper(x) + 1)
+    if (x._2 < maxUpper)
+      Iterator single interval(x._1, x._2 + 1)
     else
       Iterator.empty
 
@@ -176,12 +187,12 @@ class IntervalLattice protected (val lowerLimit : BigInt,
   def pred(x: LatticeObject): Iterator[LatticeObject] =
     if (isEmpty(x))
       Iterator.empty
-    else if (lower(x) == upper(x))
+    else if (x._1 == x._2)
       Iterator single bottom
     else
       // (-infty, lowerLimit] and [upperLimit, infty) only have one predecessor
-      (for (y <- Iterator(interval(lower(x), upper(x) - 1),
-                          interval(lower(x) + 1, upper(x)));
+      (for (y <- Iterator(interval(x._1, x._2 - 1),
+                          interval(x._1 + 1, x._2));
             if !isEmpty(y))
        yield y)
 
@@ -194,17 +205,6 @@ class IntervalLattice protected (val lowerLimit : BigInt,
   def feasibleObjectIterator = objectIterator
 
   //////////////////////////////////////////////////////////////////////////////
-
-  /** Randomly pick a number in the range <code>[0, bound)</code> */
-  private def randomBelow(bound : BigInt)
-                         (implicit randomData : RandomDataSource) : BigInt = {
-    // use more bits than necessary, to pick all numbers equally often
-    val chunks = bound.bitLength / 30 + 2
-    val random = (0 until chunks).foldLeft(BigInt(0)) {
-      case (r, _) => (r << 30) + randomData.nextInt(1 << 30)
-    }
-    (random * bound) >> (30 * chunks)
-  }
 
   /**
    * Extend <code>lower</code> on one randomly chosen side; this needs fewer
@@ -225,26 +225,21 @@ class IntervalLattice protected (val lowerLimit : BigInt,
     } else {
       val start =
         if (isEmpty(lowerObj)) {
-          val a = lower(upperObj) max lowerLimit
-          val b = upper(upperObj) min upperLimit
+          val a = upperObj._1 max lowerLimit
+          val b = upperObj._2 min upperLimit
           val p = a + randomBelow(b - a + 1)
           interval(p, p)
         } else {
           lowerObj
         }
 
-      def step(distance : BigInt) : BigInt =
-        BigInt(new JBigDecimal(position)
-                 .multiply(new JBigDecimal(distance.bigInteger))
-                 .setScale(0, RoundingMode.CEILING).toBigInteger)
-
-      val lowerStep = step(lower(start) - lower(upperObj))
-      val upperStep = step(upper(upperObj) - upper(start))
+      val lowerStep = fraction(start._1 - upperObj._1, position)
+      val upperStep = fraction(upperObj._2 - start._2, position)
 
       if (upperStep == 0 || (lowerStep > 0 && randomData.nextBoolean))
-        interval(lower(start) - lowerStep, upper(start))
+        interval(start._1 - lowerStep, start._2)
       else
-        interval(lower(start), upper(start) + upperStep)
+        interval(start._1, start._2 + upperStep)
     }
 
   //////////////////////////////////////////////////////////////////////////////
@@ -260,7 +255,7 @@ class IntervalLattice protected (val lowerLimit : BigInt,
    */
   def oneStepDifference(lowerObj : LatticeObject,
                         upperObj : LatticeObject) : Option[LatticeObject] = {
-    val (a, b) = (lower(upperObj), upper(upperObj))
+    val (a, b) = upperObj
     if (isEmpty(lowerObj)) {
       if (a != b)
         None
@@ -270,10 +265,10 @@ class IntervalLattice protected (val lowerLimit : BigInt,
         Some(interval(minLower, a - 1))
       else
         None
-    } else if (a == lower(lowerObj) - 1 && b == upper(lowerObj)) {
-      Some(interval(lower(lowerObj), maxUpper))
-    } else if (a == lower(lowerObj) && b == upper(lowerObj) + 1) {
-      Some(interval(minLower, upper(lowerObj)))
+    } else if (a == lowerObj._1 - 1 && b == lowerObj._2) {
+      Some(interval(lowerObj._1, maxUpper))
+    } else if (a == lowerObj._1 && b == lowerObj._2 + 1) {
+      Some(interval(minLower, lowerObj._2))
     } else {
       None
     }
@@ -285,7 +280,7 @@ class IntervalLattice protected (val lowerLimit : BigInt,
     if (latticeOrder.lteq(comp, lowerBound)) {
       Iterator.empty
     } else if (latticeOrder.lteq(lowerBound, comp)) {
-      val (a, b) = (lower(comp), upper(comp))
+      val (a, b) = comp
 
       if (isEmpty(lowerBound)) {
         // the points that are not in comp, and the infinite intervals that
@@ -298,12 +293,12 @@ class IntervalLattice protected (val lowerLimit : BigInt,
       } else {
         // an object not below comp has to exceed one of the limits of comp. It
         // is then above comp if it also includes the other limit
-        (if (a > minLower && upper(lowerBound) < b)
-           Iterator single interval(a - 1, upper(lowerBound))
+        (if (a > minLower && lowerBound._2 < b)
+           Iterator single interval(a - 1, lowerBound._2)
          else
            Iterator.empty) ++
-        (if (b < maxUpper && lower(lowerBound) > a)
-           Iterator single interval(lower(lowerBound), b + 1)
+        (if (b < maxUpper && lowerBound._1 > a)
+           Iterator single interval(lowerBound._1, b + 1)
          else
            Iterator.empty)
       }

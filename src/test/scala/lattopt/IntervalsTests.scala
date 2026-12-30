@@ -41,12 +41,9 @@ object IntervalsTests extends Properties("Intervals") {
 
     val lattice1 = IntervalLattice(2,4)
 
-    val x = lattice1.succ(lattice1.bottom).next()
-    lattice1.getLabel(x) == (Some(2),Some(2))
-
     val xs = ((for (o <- lattice1.succ(lattice1.bottom);
                    o2 <- lattice1.succ(o))
-    yield o2).toList)
+    yield lattice1.getLabel(o2)).toList)
 
     xs == List((None,Some(2)), (Some(2),Some(3)), (Some(2),Some(3)), (Some(3),Some(4)), (Some(3),Some(4)), (Some(4),None))
   }
@@ -71,7 +68,7 @@ object IntervalsTests extends Properties("Intervals") {
   // regression test: pred used to omit the empty interval
   property("pred for ranges with one point") = {
     val lattice = IntervalLattice(3, 3)
-    lattice.pred((Some(3), Some(3))).toList == List(lattice.bottom)
+    lattice.pred((BigInt(3), BigInt(3))).toList == List(lattice.bottom)
   }
 
   // limits have to be found using few feasibility checks, also in big ranges
@@ -88,7 +85,7 @@ object IntervalsTests extends Properties("Intervals") {
            calls = calls + 1
            (x._1 exists (_ >= low)) && (x._2 exists (_ <= high))
          }
-       val point = (Some(BigInt(0)), Some(BigInt(0)))
+       val point = (BigInt(0), BigInt(0))
        val res   = Algorithms.maximize(lattice)(
                      point.asInstanceOf[lattice.LatticeObject])
        lattice.getLabel(res) == ((Some(low), Some(high))) && calls < 1500
