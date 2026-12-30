@@ -205,8 +205,16 @@ class BitSetLattice private (val width : Int) extends OptLattice[BitSet, Int] {
       if (randomData.nextDouble <= position)
         res += ind
 
-    res.toImmutable
+    toImmutable(res)
   }
+
+  /**
+   * Copy a mutable bit-set. The method <code>toImmutable</code> of mutable
+   * bit-sets is deprecated, because the result can share state with the
+   * mutable set; <code>toBitMask</code> always creates a new array.
+   */
+  private def toImmutable(set : MBitSet) : BitSet =
+    BitSet fromBitMaskNoCopy set.toBitMask
 
   def getLabel(x : LatticeObject) : BitSet = x
 
@@ -242,7 +250,7 @@ class BitSetLattice private (val width : Int) extends OptLattice[BitSet, Int] {
     private val cur = new MBitSet
     def hasNext = !cur(width)
     def next() = {
-      val r = cur.toImmutable
+      val r = toImmutable(cur)
       var n = 0
       while (cur(n)) {
         cur -= n
