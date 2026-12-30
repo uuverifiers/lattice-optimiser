@@ -96,7 +96,7 @@ object LatticeLaws {
                 case (false, true)  => Some(1)
                 case (false, false) => None
               };
-              if (tryCompare(x, y) map (_.signum)) != expected)
+              if (tryCompare(x, y) map (Integer.signum(_))) != expected)
          yield "tryCompare inconsistent with lteq: " + x + ", " + y)
       }
 

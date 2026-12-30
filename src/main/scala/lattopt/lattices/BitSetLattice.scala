@@ -90,7 +90,7 @@ object BitSetLattice {
         res += BitSetOps.slice(bs, offsets(i), ws(i))
         i = i + 1
       }
-      res.result
+      res.result()
     }
   }
 

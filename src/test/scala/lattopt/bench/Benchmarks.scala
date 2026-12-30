@@ -160,7 +160,7 @@ object Benchmarks {
     val rand = new Random(seed)
     for (_ <- 0 until clauses) yield {
       val lits = for (v <- rand.shuffle((0 until vars).toList) take k)
-                 yield (v, rand.nextBoolean)
+                 yield (v, rand.nextBoolean())
       BitSet((0 until (1 << vars)) filter { m =>
                lits exists { case (v, b) => ((m >> v) & 1) == (if (b) 1 else 0) }
              } : _*)
@@ -413,7 +413,7 @@ object Benchmarks {
   private def readCSV(file : String) : Map[String, Result] = {
     val source = scala.io.Source.fromFile(file)
     try {
-      (for (line <- source.getLines drop 1) yield {
+      (for (line <- source.getLines() drop 1) yield {
          val f = line split ","
          f(0) -> Result(f(0), f(1).toInt, f(2).toDouble, f(3).toDouble,
                         f(4).toDouble, f(5).toDouble)
