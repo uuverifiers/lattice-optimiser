@@ -261,19 +261,60 @@ object LatticeLawsTests extends Properties("LatticeLaws") {
       new InvertedLattice[BitSet, OptLattice[BitSet, Int]](BitSetLattice(4)))(
       allObjects _))
 
-  // IntervalLattice is work in progress: objectIterator and intermediate
-  // are not implemented. The range has to contain at least two points,
-  // since pred currently omits the empty interval for ranges [n, n].
-  private def intervals(lower : Int, upper : Int) : Seq[Any] = {
-    val points = for (n <- lower to upper) yield Some(BigInt(n))
-    val none   = None : Option[BigInt]
-    List((Some(BigInt(1)), Some(BigInt(0))), (none, none)) ++
-    (for (p <- points; i <- List((p, none), (none, p))) yield i) ++
-    (for (p <- points; q <- points; if p.get <= q.get) yield (p, q))
+  //////////////////////////////////////////////////////////////////////////////
+  // Intervals
+
+  private type Interval = (Option[BigInt], Option[BigInt])
+
+  /** Random downward-closed predicate: none of the random finite intervals
+   *  is included */
+  private def intervalConflicts(seed : Int, lower : Int, upper : Int, num : Int)
+                              : Interval => Boolean = {
+    val rand  = new Random(seed)
+    def point = lower + rand.nextInt(upper - lower + 1)
+    val pairs = for (_ <- 0 until num) yield (point, point)
+    x => !(pairs exists { case (p, q) =>
+             (x._1 forall (_ <= (p min q))) && (x._2 forall (_ >= (p max q))) })
   }
 
-  for ((l, u) <- List((2, 3), (2, 5), (-2, 1)))
-    include(orderLaws("IntervalLattice(" + l + "," + u + ")",
-                      () => IntervalLattice(l, u))(_ => intervals(l, u)))
+  for (infinite <- List(true, false)) {
+    val suffix = if (infinite) "" else ", finite"
+
+    for ((l, u) <- List((2, 2), (0, 0), (2, 3), (2, 5), (-2, 1), (-3, 4)))
+      opt("IntervalLattice(" + l + "," + u + ")" + suffix)(
+        IntervalLattice(l, u, infinite))
+
+    for (seed <- 0 until 10) {
+      def p = intervalConflicts(seed, -2, 4, 1 + seed % 4)
+      opt("Intervals, filter" + seed + suffix)(
+        IntervalLattice(-2, 4, infinite) filter p)
+      opt("Intervals, cachedFilter" + seed + suffix)(
+        IntervalLattice(-2, 4, infinite) cachedFilter p)
+      opt("Intervals, filterWithBounds" + seed + suffix) {
+        val l = IntervalLattice(-2, 4, infinite)
+        l.filterWithBounds {
+          (x, optFeasible, optInfeasible) =>
+            if (p(x)) optFeasible(p) else optInfeasible(y => !p(y))
+        }
+      }
+    }
+
+    opt("Intervals, only bounded ones feasible" + suffix)(
+      IntervalLattice(0, 4, infinite) filter { x =>
+        x._1.isDefined && x._2.isDefined })
+    opt("product of intervals" + suffix)(
+      (IntervalLattice(0, 1, infinite) * IntervalLattice(3, 5, infinite))
+        cachedFilter { case (x, y) =>
+          intervalConflicts(1, 0, 1, 1)(x) || intervalConflicts(2, 3, 5, 2)(y) })
+    opt("product of intervals and bit-sets" + suffix)(
+      (IntervalLattice(0, 2, infinite) * BitSetLattice(2)) cachedFilter {
+        case (x, y) => !y(0) || intervalConflicts(3, 0, 2, 2)(x) })
+    opt("dependent product of bit-sets and intervals" + suffix)(
+      for (x <- BitSetLattice(2); y <- IntervalLattice(0, 2, infinite);
+           if intervalConflicts(x.size, 0, 2, x.size)(y))
+      yield (x, y))
+  }
+
+  emptyOpt("Intervals, empty filter")(IntervalLattice(0, 3) filter (_ => false))
 
 }

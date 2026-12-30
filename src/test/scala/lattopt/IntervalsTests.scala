@@ -31,6 +31,9 @@ package lattopt;
 
 import lattopt.lattices._
 
+import lattopt.algorithms.Algorithms
+import lattopt.util.SeededRandomDataSource
+
 import org.scalacheck.Properties
 
 object IntervalsTests extends Properties("Intervals") {
@@ -38,13 +41,71 @@ object IntervalsTests extends Properties("Intervals") {
 
     val lattice1 = IntervalLattice(2,4)
 
-    val x = lattice1.succ(lattice1.bottom).next()
-    lattice1.getLabel(x) == (Some(2),Some(2))
-
     val xs = ((for (o <- lattice1.succ(lattice1.bottom);
                    o2 <- lattice1.succ(o))
-    yield o2).toList)
+    yield lattice1.getLabel(o2)).toList)
 
     xs == List((None,Some(2)), (Some(2),Some(3)), (Some(2),Some(3)), (Some(3),Some(4)), (Some(3),Some(4)), (Some(4),None))
+  }
+
+  property("objects") = {
+    val none = None : Option[BigInt]
+    (for ((l, u) <- List((2, 2), (2, 5), (-2, 1)); infinite <- List(true, false))
+     yield {
+       val points   = for (n <- l to u) yield Some(BigInt(n))
+       val finite   =
+         List((Some(BigInt(1)), Some(BigInt(0)))) ++
+         (for (p <- points; q <- points; if p.get <= q.get) yield (p, q))
+       val unbounded =
+         List((none, none)) ++
+         (for (p <- points; i <- List((p, none), (none, p))) yield i)
+       val expected = if (infinite) finite ++ unbounded else finite
+       val actual   = IntervalLattice(l, u, infinite).iterator.toList
+       actual.size == expected.size && actual.toSet == expected.toSet
+     }) forall (x => x)
+  }
+
+  // regression test: pred used to omit the empty interval
+  property("pred for ranges with one point") = {
+    val lattice = IntervalLattice(3, 3)
+    lattice.pred((BigInt(3), BigInt(3))).toList == List(lattice.bottom)
+  }
+
+  // limits have to be found using few feasibility checks, also in big ranges
+  property("maximize in big ranges") = {
+    val limit = BigInt(10) pow 30
+    val low   = -(BigInt(10) pow 20) - 7
+    val high  = (BigInt(10) pow 25) + 13
+
+    (for (seed <- 0 until 10; infinite <- List(true, false)) yield {
+       implicit val randomData = new SeededRandomDataSource(seed)
+       var calls = 0
+       val lattice =
+         IntervalLattice(-limit, limit, infinite) cachedFilter { x =>
+           calls = calls + 1
+           (x._1 exists (_ >= low)) && (x._2 exists (_ <= high))
+         }
+       val point = (BigInt(0), BigInt(0))
+       val res   = Algorithms.maximize(lattice)(
+                     point.asInstanceOf[lattice.LatticeObject])
+       lattice.getLabel(res) == ((Some(low), Some(high))) && calls < 1500
+     }) forall (x => x)
+  }
+
+  // the points in a feasible interval must not lead to one check each
+  property("number of checks for maximal intervals") = {
+    val size = 1000
+    (for (seed <- 0 until 10) yield {
+       implicit val randomData = new SeededRandomDataSource(seed)
+       var calls = 0
+       val lattice =
+         IntervalLattice(0, size - 1, false) cachedFilter { x =>
+           calls = calls + 1
+           !(x._1.exists(_ < 500) && x._2.exists(_ >= 500))
+         }
+       val res =
+         Algorithms.maximalFeasibleObjects(lattice)(lattice.bottom).toList
+       res.size == 2 && calls < 200
+     }) forall (x => x)
   }
 }

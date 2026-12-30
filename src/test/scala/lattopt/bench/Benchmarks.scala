@@ -318,6 +318,46 @@ object Benchmarks {
     }
   }
 
+  private type Interval = (Option[BigInt], Option[BigInt])
+
+  private def contains(x : Interval, p : Int) =
+    (x._1 forall (_ <= p)) && (x._2 forall (_ >= p))
+
+  /** Intervals of numbers in a big range, no interval can contain both
+   *  numbers of a conflict */
+  def intervals(size : Int, conflicts : Int, infinite : Boolean, seed : Int) = {
+    val rand = new Random(seed)
+    val cs   = for (_ <- 0 until conflicts)
+               yield (rand nextInt size, rand nextInt size)
+    def pred(x : Interval) =
+      !(cs exists { case (a, b) => contains(x, a) && contains(x, b) })
+
+    val name = (if (infinite) "intervals-" else "finite-intervals-") + size
+    val ops  = List(AllMaximal, Optimal, Meet)
+    Seq(
+      useCase(name, "filter", ops : _*) { st =>
+        IntervalLattice(0, size - 1, infinite) filter (st count pred) },
+      useCase(name, "cached", ops : _*) { st =>
+        IntervalLattice(0, size - 1, infinite) cachedFilter (st count pred) })
+  }
+
+  /** Maximal rectangles in a grid that do not contain any of the given points */
+  def rectangles(size : Int, points : Int, seed : Int) = {
+    val rand = new Random(seed)
+    val ps   = for (_ <- 0 until points)
+               yield (rand nextInt size, rand nextInt size)
+    def pred(x : (Interval, Interval)) =
+      !(ps exists { case (a, b) => contains(x._1, a) && contains(x._2, b) })
+
+    def latt = IntervalLattice(0, size - 1) * IntervalLattice(0, size - 1)
+    val name = "rectangles-" + size
+    val ops  = List(AllMaximal, Optimal)
+    Seq(
+      useCase(name, "filter", ops : _*) { st => latt filter (st count pred) },
+      useCase(name, "cached", ops : _*) { st =>
+        latt cachedFilter (st count pred) })
+  }
+
   def useCases : Seq[UseCase] =
     squares(16) ++
     squares(50) ++
@@ -330,7 +370,10 @@ object Benchmarks {
     product(2, 32, 5, 1) ++
     product(12, 2, 6, 1) ++
     product(12, 5, 5, 1) ++
-    filteredFactors(3, 8, 2, 1)
+    filteredFactors(3, 8, 2, 1) ++
+    intervals(1000, 10, true, 1) ++
+    intervals(1000, 10, false, 1) ++
+    rectangles(10, 6, 1)
 
   //////////////////////////////////////////////////////////////////////////////
 
