@@ -35,6 +35,8 @@ import lattopt.util.SeededRandomDataSource
 
 import org.scalacheck.Properties
 
+import scala.util.Random
+
 object AlgorithmsTests extends Properties("Algorithms") {
 
   val lattice1 =
@@ -176,6 +178,90 @@ object AlgorithmsTests extends Properties("Algorithms") {
     val bv1 = lattice3 getLabel result
 
     bv1.isEmpty
+  }
+
+  // [10, 10] is incomparable to [6, 8], but has to be extended to [4, 10] or
+  // [10, 21] to exceed [5, 20]. The range is so big that the constraints are
+  // not sorted by their size.
+  property("incomparableFeasibleObjects3") = {
+    implicit val randomData = new SeededRandomDataSource(1)
+
+    val lattice = IntervalLattice(0, 10000000, false)
+    val lb      = (BigInt(10), BigInt(10))
+    val comps   = List((BigInt(6), BigInt(8)), (BigInt(5), BigInt(20)))
+    val exp     = List((BigInt(10), BigInt(21)))
+
+    Algorithms.incomparableFeasibleObjects(lattice)(lb, comps).toList == exp &&
+    Algorithms.incomparableFeasibleObjectsRand(lattice)(lb, comps).toList == exp
+  }
+
+  /**
+   * Check a property for all sequences of up to three constraints. This
+   * includes cases in which an object is incomparable to one constraint, but
+   * is extended to an object above it because of another constraint.
+   */
+  private def forallConstraints(lattice : OptLattice[_, _])
+                               (p : List[lattice.LatticeObject] => Boolean)
+                              : Boolean = {
+    val objs = lattice.objectIterator.toList
+    p(List()) &&
+    (objs forall { x =>
+       p(List(x)) &&
+       (objs forall { y =>
+          p(List(x, y)) && (objs forall { z => p(List(x, y, z)) }) }) })
+  }
+
+  private def smallLattices : List[OptLattice[_, _]] =
+    List(BitSetLattice(4) filter { s => !(s(0) && s(3)) },
+         IntervalLattice(0, 3) filter {
+           x => !((x._1 forall (_ <= 1)) && (x._2 forall (_ >= 2))) },
+         BitSetLattice(2) * BitSetLattice(2))
+
+  property("IncomparablesSolver") =
+    smallLattices forall { lattice =>
+      forallConstraints(lattice) { comps =>
+        correctSolver(lattice, 100)(comps)
+      }
+    }
+
+  // more constraints, so that the solver backtracks and stores objects
+  property("IncomparablesSolverRand") = {
+    val lattice = BitSetLattice(7) filter {
+                    s => !(s(0) && s(1)) && !(s(2) && s(3)) && !(s(4) && s(5)) }
+    val objs    = lattice.objectIterator.toIndexedSeq
+
+    (0 until 100) forall { seed =>
+      val rand = new Random(seed)
+      val comps = List.fill(15)(objs(rand nextInt objs.size))
+      // with a small limit, stored objects have to be removed again
+      correctSolver(lattice, 100)(comps) && correctSolver(lattice, 2)(comps)
+    }
+  }
+
+  /**
+   * Add the constraints one by one, and check the result of
+   * <code>IncomparablesSolver</code> after each step. The solver stores at
+   * most <code>limit</code> exhausted objects.
+   */
+  private def correctSolver(lattice : OptLattice[_, _], limit : Int)
+                           (comps : List[lattice.LatticeObject]) : Boolean = {
+    import lattice.latticeOrder.tryCompare
+    val feasible = lattice.feasibleObjectIterator.toList
+    val solver   =
+      new IncomparablesSolver[OptLattice[_, _], lattice.LatticeObject](lattice) {
+        override private[lattopt] def maxExhausted = limit
+      }
+
+    (1 to comps.size) forall { n =>
+      solver addConstraint comps(n - 1)
+      def incomparable(x : lattice.LatticeObject) =
+        comps take n forall { y => tryCompare(x, y).isEmpty }
+
+      (solver findIncomparableObject lattice.bottom) match {
+        case Some(x) => (lattice isFeasible x) && incomparable(x)
+        case None    => !(feasible exists incomparable)
+      }
+    }
   }
 
   def correctIncomps(lattice : OptLattice[_, _])
