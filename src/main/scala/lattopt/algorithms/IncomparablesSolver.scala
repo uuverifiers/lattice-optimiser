@@ -52,9 +52,7 @@ class IncomparablesSolver[A <: OptLattice[_, _], LatticeObject]
                          (val lattice : A) {
 
   import IncomparablesSolver.MinSteps
-  import lattice.{LatticeObject => LObject,
-                  latticeOrder => order,
-                  incomparableFeasibleObjects => incompFeasibles}
+  import lattice.{LatticeObject => LObject, latticeOrder => order}
 
   /**
    * The constraints. Constraints that often lead to backtracking are moved to
@@ -108,8 +106,7 @@ class IncomparablesSolver[A <: OptLattice[_, _], LatticeObject]
 
   /**
    * Recursively search for a feasible incomparable object. In each step, the
-   * lower bound is replaced by objects that are not below the first
-   * constraint that is violated.
+   * lower bound is replaced by objects that violate fewer constraints.
    */
   private def solve(lowerBound : LObject) : Option[LObject] = {
     val startCount = recursionCount
@@ -120,20 +117,19 @@ class IncomparablesSolver[A <: OptLattice[_, _], LatticeObject]
     } else {
       var res : Option[LObject] = None
 
-      // Objects that are incomparable to a constraint can have successors
-      // that are above the constraint, so that all constraints have to be
-      // checked again. No solutions exist above such successors.
+      // The lower bound can be above some constraint, in which case no
+      // solutions exist.
       if (!(comps exists (order.lteq(_, lowerBound)))) {
-        val ind = comps indexWhere (order.lteq(lowerBound, _))
-        if (ind < 0)
+        val violated = (comps filter (order.lteq(lowerBound, _))).toIndexedSeq
+        if (violated.isEmpty)
           return Some(lowerBound)
 
-        val it = incompFeasibles(lowerBound, comps(ind))
+        val it = lattice.notBelow(lowerBound, violated)
         if (it.hasNext) {
           while (res.isEmpty && it.hasNext)
             res = solve(it.next())
         } else {
-          backtrack(ind)
+          backtrack(comps indexWhere (order.lteq(lowerBound, _)))
         }
       }
 

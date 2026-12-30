@@ -49,6 +49,14 @@ last one, so that the number of calls can differ slightly in both directions.
 
 ## Incomparable objects
 
+*This section describes an earlier implementation, for which the numbers in this
+document were measured. It explains why successors had to be considered.
+Products now implement `notBelow`, which covers all objects that are **not
+below** the constraints, instead of the incomparable ones. A pair is not below
+`(c1, c2)` if and only if one of its components is not below `c1` or `c2`,
+respectively, so that the successors, `Util.minObjects`, and
+`isRelativelyComplemented` are no longer needed.*
+
 Given `lower <= comp`, `ProductLattice.incomparableFeasibleObjects` has to cover
 all objects above `lower` that are incomparable to `comp`. This includes pairs
 in which one component is greater than the one of `comp`, and the other component

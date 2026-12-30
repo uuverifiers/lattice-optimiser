@@ -70,17 +70,13 @@ abstract class DelegatingOptLattice[Label, Score, A <: OptLattice[_, _]]
 
   def nodeCount : BigInt = underlying.nodeCount
 
-  private[lattopt] override def isRelativelyComplemented : Boolean =
-    underlying.isRelativelyComplemented
-
   def oneStepDifference(feasible : LatticeObject,
                         infeasible : LatticeObject) : Option[LatticeObject] =
     underlying.oneStepDifference(feasible, infeasible)
 
-  def incomparableFeasibleObjects(lowerBound : LatticeObject,
-                                  comp : LatticeObject)
-                                 : Iterator[LatticeObject] =
-    underlying.incomparableFeasibleObjects(lowerBound, comp)
+  def notBelow(lowerBound : LatticeObject,
+               comps : Seq[LatticeObject]) : Iterator[LatticeObject] =
+    underlying.notBelow(lowerBound, comps)
 
   def objectIterator : Iterator[LatticeObject] =
     underlying.objectIterator
@@ -189,10 +185,10 @@ abstract class ObjectFilteredLattice[Label, Score, A <: OptLattice[Label, Score]
           None
     }
 
-  override def incomparableFeasibleObjects(lowerBound : LatticeObject,
-                                           comp : LatticeObject)
-                                         : Iterator[LatticeObject] =
-    underlying.incomparableFeasibleObjects(lowerBound, comp) filter filteringPred
+  override def notBelow(lowerBound : LatticeObject,
+                        comps : Seq[LatticeObject])
+                      : Iterator[LatticeObject] =
+    underlying.notBelow(lowerBound, comps) filter filteringPred
 
   override def toString : String =
     "Filtered(" + underlying.toString + ")"
@@ -325,9 +321,6 @@ class InvertedLattice[Label, A <: Lattice[Label]] (val underlying : A)
     underlying.intermediate(upper, lower, 1.0 - position)
 
   def nodeCount : BigInt = underlying.nodeCount
-
-  private[lattopt] override def isRelativelyComplemented : Boolean =
-    underlying.isRelativelyComplemented
 
   def getLabel(x : LatticeObject) : Label =
     underlying.getLabel(x)
