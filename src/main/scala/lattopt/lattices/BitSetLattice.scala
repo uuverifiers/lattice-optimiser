@@ -205,7 +205,7 @@ class BitSetLattice private (val width : Int) extends OptLattice[BitSet, Int] {
       if (randomData.nextDouble <= position)
         res += ind
 
-    res.toImmutable
+    BitSetOps.toImmutable(res)
   }
 
   def getLabel(x : LatticeObject) : BitSet = x
@@ -242,7 +242,7 @@ class BitSetLattice private (val width : Int) extends OptLattice[BitSet, Int] {
     private val cur = new MBitSet
     def hasNext = !cur(width)
     def next() = {
-      val r = cur.toImmutable
+      val r = BitSetOps.toImmutable(cur)
       var n = 0
       while (cur(n)) {
         cur -= n

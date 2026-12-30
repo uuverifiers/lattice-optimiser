@@ -34,6 +34,7 @@ import lattopt.util.BitSetOps
 import org.scalacheck.{Prop, Properties}
 
 import scala.collection.immutable.BitSet
+import scala.collection.mutable.{BitSet => MBitSet}
 import scala.util.Random
 
 object BitSetOpsTests extends Properties("BitSetOps") {
@@ -74,6 +75,22 @@ object BitSetOpsTests extends Properties("BitSetOps") {
           }
         }
       }
+    }
+  }
+
+  /** The result must not change when the mutable set is modified */
+  property("toImmutable") = Prop.delay {
+    List(0, 1, 64, 65, 128, 129, 300) forall { width =>
+      val x = new MBitSet
+      x ++= (0 until width)
+
+      val expected = BitSet((0 until width) : _*)
+      val copy     = BitSetOps.toImmutable(x)
+      val equal    = copy == expected && copy.hashCode == expected.hashCode
+
+      for (n <- 0 until width)
+        x -= n
+      equal && copy == expected
     }
   }
 

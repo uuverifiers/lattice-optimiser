@@ -78,4 +78,13 @@ public final class BitSetOps {
     return BitSet$.MODULE$.fromBitMaskNoCopy(res);
   }
 
+  /**
+   * Copy a mutable bit-set. The method <code>toImmutable</code> of mutable
+   * bit-sets is deprecated, because the result can share state with the
+   * mutable set; <code>toBitMask</code> always creates a new array.
+   */
+  public static BitSet toImmutable(scala.collection.mutable.BitSet x) {
+    return BitSet$.MODULE$.fromBitMaskNoCopy(x.toBitMask());
+  }
+
 }
