@@ -221,6 +221,7 @@ check `lattice.isFeasible(lattice.bottom)` first.
 | --- | --- |
 | `maximalFeasibleObjects` | iterator over all maximal feasible objects, computed on demand |
 | `optimalFeasibleObjects` | set of the maximal feasible objects with the highest score |
+| `anytimeOptimalFeasibleObjects` | the same, but returns the best objects found so far in case of a [timeout](#timeouts) |
 | `maximalFeasibleObjectMeet` | meet of all maximal feasible objects |
 | `maximize` | some maximal feasible object |
 
@@ -231,10 +232,39 @@ depends on it.
 The algorithms need an implicit `RandomDataSource`. With a
 `SeededRandomDataSource`, runs are reproducible. The seed can influence the
 order of the results, the number of feasibility checks, and which object is
-found by `maximize`, but not the answers of the other three methods.
+found by `maximize`, but not the answers of the other methods, unless there is a
+timeout.
 
 Set `Algorithms.debug = true` to print the progress of
 `optimalFeasibleObjects` and `maximalFeasibleObjectMeet` to stderr.
+
+### Timeouts
+
+`anytimeOptimalFeasibleObjects` has a function `timeoutChecker` as additional
+argument, and stops when this function returns `true`:
+
+```scala
+val deadline = System.currentTimeMillis + 1000
+
+val result =
+  Algorithms.anytimeOptimalFeasibleObjects(lattice)(
+    lattice.bottom, () => System.currentTimeMillis > deadline)
+
+if (!result.isOptimal)
+  println("timeout, there might be better solutions")
+for (x <- result.objects)
+  println(lattice.getLabel(x))
+```
+
+After a timeout, the objects in the result are feasible, but might be neither
+optimal nor maximal. If the timeout occurs early, the result can be just
+`lowerBound`.
+
+The function is not called while a predicate is being evaluated. Expensive
+predicates should check for timeouts themselves, and throw the exception
+`SearchTimeout`, which has the same effect. The result is only empty if this
+happens already when checking `lowerBound`. The other search methods do not catch
+the exception.
 
 ## Expensive feasibility checks
 

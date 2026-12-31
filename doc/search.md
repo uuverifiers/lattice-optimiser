@@ -268,6 +268,13 @@ optimal maximal object is comparable to some constraint. It cannot be comparable
 to a constraint of the form `b`, and thus has to be one of the maximal objects
 that were found.
 
+`anytimeOptimalFeasibleObjects` runs the same search, but on a lattice whose
+methods throw the exception `SearchTimeout` in case of a timeout. The objects
+returned after a timeout are the maximal objects with the best score so far, or
+the object `current` of the interrupted maximisation if it has a greater score
+or no maximal object has been found yet. Both are feasible. Caches remain correct
+since they are only updated after a predicate has returned.
+
 ### Meet of the maximal objects
 
 `maximalFeasibleObjectMeet` maintains the meet `M` of the maximal objects found

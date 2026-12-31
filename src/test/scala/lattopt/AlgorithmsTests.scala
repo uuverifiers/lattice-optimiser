@@ -158,6 +158,116 @@ object AlgorithmsTests extends Properties("Algorithms") {
     }
   }
 
+  /**
+   * Lattice in which feasibility is expensive to check, together with a
+   * counter for the predicate calls. The predicate is stopped when
+   * <code>timeout</code> returns <code>true</code> for the number of calls.
+   */
+  private def countingLattice(cached : Boolean, timeout : Int => Boolean) = {
+    var calls = 0
+    val pred = (s : scala.collection.immutable.BitSet) => {
+      calls = calls + 1
+      if (timeout(calls))
+        throw new SearchTimeout
+      (0 until 4) forall { ind => !s(2*ind) || !s(2*ind + 1) }
+    }
+    val base    = BitSetLattice(8) withScore (_.toSeq.sum)
+    val lattice = if (cached) base cachedFilter pred else base filter pred
+    (lattice, () => calls)
+  }
+
+  // without timeouts, the search is the same as for optimalFeasibleObjects
+  property("anytimeNoTimeout") =
+    (for (cached <- List(false, true); seed <- 0 until 5) yield {
+      val (latt1, calls1) = countingLattice(cached, _ => false)
+      val (latt2, calls2) = countingLattice(cached, _ => false)
+
+      val exp = {
+        implicit val randomData = new SeededRandomDataSource(seed)
+        Algorithms.optimalFeasibleObjects(latt1)(latt1.bottom)
+      }
+      val res = {
+        implicit val randomData = new SeededRandomDataSource(seed)
+        Algorithms.anytimeOptimalFeasibleObjects(latt2)(
+                                                 latt2.bottom, () => false)
+      }
+
+      res.isOptimal && calls1() == calls2() &&
+      (res.objects map (latt2 getLabel _)) == (exp map (latt1 getLabel _))
+    }) forall (x => x)
+
+  // Stop the search at every possible point, either using the checker or by
+  // an exception thrown by the predicate, and check that the results are
+  // feasible and only become better, and that the lattice can still be used.
+  property("anytimeTimeout") =
+    (for (cached <- List(false, true); inPredicate <- List(false, true);
+          seed <- 0 until 5) yield {
+
+      // the score, or None if there is no result, and the optimality flag
+      def run(limit : Int) : (Option[Int], Boolean) = {
+        implicit val randomData = new SeededRandomDataSource(seed)
+        var enabled = true
+        var checks  = 0
+
+        val (latt, _) =
+          countingLattice(cached, n => inPredicate && enabled && n > limit)
+        val res =
+          Algorithms.anytimeOptimalFeasibleObjects(latt)(
+            latt.bottom,
+            () => { checks = checks + 1; !inPredicate && checks > limit })
+        enabled = false
+
+        val scores = res.objects map (latt toScore _)
+        assert(res.objects forall (latt isFeasible _))
+        assert(scores.size <= 1)
+        assert(scores.nonEmpty || (inPredicate && limit == 0))
+
+        val opt = Algorithms.optimalFeasibleObjects(latt)(latt.bottom)
+        assert((opt map (latt toScore _)) == Set(16))
+        assert(!res.isOptimal || res.objects == opt)
+
+        (scores.headOption, res.isOptimal)
+      }
+
+      val results = (Iterator from 0 map (run _)).takeWhile(!_._2).toList
+      val scores  = results map (_._1 getOrElse -1)
+
+      // the optimum is found before the search is finished
+      (scores zip scores.tail forall { case (x, y) => x <= y }) &&
+      scores.head <= 0 && scores.last == 16 &&
+      (scores exists { x => x > 0 && x < 16 })
+    }) forall (x => x)
+
+  // Only the anytime version handles the exception
+  property("timeoutException") = {
+    implicit val randomData = new SeededRandomDataSource(1)
+    val (latt, _) = countingLattice(true, _ > 5)
+    try {
+      Algorithms.optimalFeasibleObjects(latt)(latt.bottom)
+      false
+    } catch {
+      case _ : SearchTimeout => true
+    }
+  }
+
+  // The search without timeout would not terminate in reasonable time
+  property("anytimeLongSearch") = {
+    implicit val randomData = new SeededRandomDataSource(1)
+
+    // there are 2^40 optimal objects
+    val latt =
+      BitSetLattice(80) withScore (_ => 0) cachedFilter {
+        s => (0 until 40) forall { ind => !s(2*ind) || !s(2*ind + 1) } }
+    val startTime = System.currentTimeMillis
+    val res =
+      Algorithms.anytimeOptimalFeasibleObjects(latt)(
+        latt.bottom, () => System.currentTimeMillis - startTime > 200)
+
+    !res.isOptimal && res.objects.nonEmpty &&
+    (res.objects forall { x => (latt getLabel x).size == 40 }) &&
+    System.currentTimeMillis - startTime < 5000
+  }
+
   property("maxMeet1") = {
     (0 until 3) forall { seed =>
       implicit val randomData = new SeededRandomDataSource(seed)

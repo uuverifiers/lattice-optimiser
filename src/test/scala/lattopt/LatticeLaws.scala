@@ -30,7 +30,7 @@
 package lattopt;
 
 import lattopt.lattices._
-import lattopt.algorithms.Algorithms
+import lattopt.algorithms.{Algorithms, AnytimeResult}
 import lattopt.util.SeededRandomDataSource
 
 import org.scalacheck.{Prop, Properties}
@@ -286,12 +286,17 @@ object LatticeLaws {
                  implicit val randomData = new SeededRandomDataSource(seed)
                  val maxRes  = Algorithms.maximalFeasibleObjects(l)(lb).toList
                  val optRes  = Algorithms.optimalFeasibleObjects(l)(lb)
+                 val anyRes  = Algorithms.anytimeOptimalFeasibleObjects(l)(
+                                                               lb, () => false)
                  val meetRes = Algorithms.maximalFeasibleObjectMeet(l)(lb)
                  Iterator(
                    (maxRes.size == maximal.size && maxRes.toSet == maximal.toSet,
                     "maximalFeasibleObjects: " + maxRes + ", expected " + maximal),
                    (optRes == optimal.toSet,
                     "optimalFeasibleObjects: " + optRes + ", expected " + optimal),
+                   (anyRes == AnytimeResult(optimal.toSet, true),
+                    "anytimeOptimalFeasibleObjects: " + anyRes +
+                    ", expected " + optimal),
                    (meetRes == l.nmeet(maximal : _*),
                     "maximalFeasibleObjectMeet: " + meetRes)
                  ) collect {
