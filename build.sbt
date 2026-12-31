@@ -1,6 +1,6 @@
 name := "lattopt"
 
-version := "0.1"
+version := "0.2"
 
 // `sbt +testFull` runs the tests with all versions; without `+`, sbt uses
 // `scalaVersion`
