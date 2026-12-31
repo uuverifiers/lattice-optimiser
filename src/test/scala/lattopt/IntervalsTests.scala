@@ -108,4 +108,62 @@ object IntervalsTests extends Properties("Intervals") {
        res.size == 2 && calls < 200
      }) forall (x => x)
   }
+
+  property("inverted: order and scores") = {
+    val lattice = IntervalLattice.inverted(2, 4)
+    val finite  = IntervalLattice.inverted(2, 4, false)
+    lattice.getLabel(lattice.bottom) == ((None, None)) &&
+    lattice.getLabel(lattice.top) == ((Some(1), Some(0))) &&
+    lattice.toScore(lattice.bottom) == 0 &&
+    lattice.toScore(lattice.top) == 5 &&
+    (lattice.succ(lattice.bottom) map (lattice.getLabel(_))).toSet ==
+      Set((None, Some(4)), (Some(2), None)) &&
+    finite.getLabel(finite.bottom) == ((Some(2), Some(4))) &&
+    finite.toScore(finite.top) == 3
+  }
+
+  // limits have to be found using few feasibility checks, also in big ranges
+  property("inverted: maximize in big ranges") = {
+    val limit = BigInt(10) pow 30
+    val low   = -(BigInt(10) pow 20) - 7
+    val high  = (BigInt(10) pow 25) + 13
+
+    (for (seed <- 0 until 10; infinite <- List(true, false)) yield {
+       implicit val randomData = new SeededRandomDataSource(seed)
+       var calls = 0
+       val lattice =
+         IntervalLattice.inverted(-limit, limit, infinite) cachedFilter { x =>
+           calls = calls + 1
+           (x._1 forall (_ <= low)) && (x._2 forall (_ >= high))
+         }
+       val res = Algorithms.maximize(lattice)(lattice.bottom)
+       lattice.getLabel(res) == ((Some(low), Some(high))) && calls < 1500
+     }) forall (x => x)
+  }
+
+  property("inverted: shortest intervals in big ranges") = {
+    val size    = BigInt(10) pow 6
+    val targets = List[(BigInt, BigInt)]((100, 5000), (4000, 7000),
+                                         (500000, 503000), (900000, 990000))
+    (for (seed <- 0 until 10) yield {
+       implicit val randomData = new SeededRandomDataSource(seed)
+       var calls = 0
+       val lattice =
+         IntervalLattice.inverted(0, size) cachedFilter { x =>
+           calls = calls + 1
+           targets exists { case (a, b) =>
+             (x._1 forall (_ <= a)) && (x._2 forall (_ >= b)) }
+         }
+       val maximal =
+         Algorithms.maximalFeasibleObjects(lattice)(lattice.bottom).toList
+       val optimal =
+         Algorithms.optimalFeasibleObjects(lattice)(lattice.bottom)
+       (maximal map (lattice.getLabel(_))).toSet ==
+         (targets map { case (a, b) => (Some(a), Some(b)) }).toSet &&
+       (optimal map (lattice.getLabel(_))) ==
+         Set((Some(BigInt(4000)), Some(BigInt(7000))),
+             (Some(BigInt(500000)), Some(BigInt(503000)))) &&
+       calls < 1500
+     }) forall (x => x)
+  }
 }

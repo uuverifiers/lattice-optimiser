@@ -222,6 +222,25 @@ All returned intervals exceed all constraints, which is stronger than
 (Progress). In contrast to considering one constraint at a time, points inside
 of constraints are never enumerated. This is essential for big ranges.
 
+### Inverted intervals
+
+In the inverted lattice, `o <= c` means that `o` contains `c`, and the lower bound
+`[p, q]` contains all constraints. If some constraint is empty, there are no
+solutions. Otherwise, only the constraints that do not contain other constraints
+matter. Let `[a_1, b_1], ..., [a_n, b_n]` be those constraints, sorted such that
+the `a_i` and the `b_i` are strictly increasing.
+
+A non-empty interval `o = [x, y]` does not contain `[a_i, b_i]` if and only if
+`x > a_i` or `y < b_i`. Let `k` be the number of constraints with `a_i < x`. These
+are the first `k` ones, and it follows that `x >= a_k + 1` (if `k > 0`) and
+`y <= b_(k+1) - 1` (if `k < n`). For each `k = 0, ..., n`, the method returns
+`[a_k + 1, b_(k+1) - 1]`, using the limit `p` for `k = 0`, and `q` for `k = n`,
+and leaving out empty intervals. The interval for the `k` defined above contains
+`o`.
+
+The empty interval is contained in all returned intervals. If there are none, the
+empty interval itself is returned.
+
 ## Algorithms
 
 ### Maximisation

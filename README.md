@@ -123,6 +123,7 @@ components:
 | `PowerSetLattice.productWithScores(sets)` | the same, for sequences of pairs | ⊆ for each component | sum of the second components |
 | `IntervalLattice(l, u)` | intervals with limits in `{l, ..., u}`, including infinite ones, as pairs of `Option[BigInt]` | ⊆ | number of points in the range, plus one for each infinite side |
 | `IntervalLattice(l, u, infinite = false)` | the same, but only finite intervals | ⊆ | number of points |
+| `IntervalLattice.inverted(l, u)`, also with `infinite = false` | the same as for `IntervalLattice` | ⊇ | score of the largest interval, minus the score in `IntervalLattice` |
 
 The given scores and costs must not be negative, since the score is not
 monotone otherwise.
@@ -134,10 +135,10 @@ points.
 
 ### Minimisation
 
-Inverted lattices are used to search for minimal or cheapest sets. In an
-inverted powerset lattice, `bottom` is the set of all elements, and going up
-in the lattice means removing elements. For instance, the cheapest sets that
-contain an element of each of the given `groups`:
+Inverted lattices are used to search for minimal or cheapest sets, or for
+minimal intervals. In an inverted powerset lattice, `bottom` is the set of all
+elements, and going up in the lattice means removing elements. For instance, the
+cheapest sets that contain an element of each of the given `groups`:
 
 ```scala
 val groups = List(Set('a', 'b'), Set('b', 'c'), Set('c', 'd'))
