@@ -97,6 +97,7 @@ object SMTComparison {
    *                    objects, if there are any
    * @param softWeights weights of the soft constraints; the solvers minimise
    *                    the sum of the weights that are violated
+   * @param bitVectors  alternative constraints and goals that use bit-vectors
    */
   private case class Instance(name        : String,
                               variants    : Seq[Variant],
@@ -104,7 +105,8 @@ object SMTComparison {
                               constraints : String,
                               goals       : String,
                               limits      : Option[String],
-                              softWeights : Seq[Int] = List()) {
+                              softWeights : Seq[Int] = List(),
+                              bitVectors  : Option[(String, String)] = None) {
     val ops = List(Optimal) ++ (for (_ <- limits) yield AllMaximal)
   }
 
@@ -190,9 +192,10 @@ object SMTComparison {
              Some("(maximize u)\n(minimize l)\n"))
   }
 
-  /** Rectangles in a square that do not contain any of the given points; the
-   *  width is optimised first, then the height */
-  private def rectangles(size : Int, pointNum : Int)(seed : Int) = {
+  /** Rectangles in a square that do not contain any of the given points. Either
+   *  the width is optimised first, then the height, or the area is optimised */
+  private def rectangles(size : Int, pointNum : Int, area : Boolean = false)
+                        (seed : Int) = {
     val rand   = new Random(seed)
     val points = for (_ <- 0 until pointNum)
                  yield (rand nextInt size, rand nextInt size)
@@ -200,8 +203,18 @@ object SMTComparison {
     def violated(x : Interval, y : Interval) =
       points find { case (a, b) => contains(x, a) && contains(y, b) }
 
+    def square =
+      finiteIntervals(size) * finiteIntervals(size)
+
+    // the area is also represented as a pair, to have the same type of scores
+    def lattice =
+      if (area)
+        square mapScore { case (w, h) => (w * h, BigInt(0)) }
+      else
+        square mapScore { case (w, h) => (w, h) }
+
     val cached = variant("cached") { calls =>
-      (finiteIntervals(size) * finiteIntervals(size)) cachedFilter {
+      lattice cachedFilter {
         case (x, y) => {
           calls.inc()
           violated(limits(x), limits(y)).isEmpty
@@ -215,7 +228,7 @@ object SMTComparison {
        ((obstacles filter (_ > x._2)) :+ size).min - 1)
 
     val greedy = variant("greedy") { calls =>
-      val base = finiteIntervals(size) * finiteIntervals(size)
+      val base = lattice
       base filterObjectsWithBounds { obj =>
         calls.inc()
         val (x, y) = obj.asInstanceOf[(Interval, Interval)]
@@ -239,16 +252,61 @@ object SMTComparison {
       }
     }
 
-    Instance("rectangles-" + size + "-" + pointNum + "-" + seed,
-             List(cached, greedy),
-             label => (label : @unchecked) match {
-               case (x, y) => List(length(x), length(y)) },
-             intervalDecl("l1", "u1", size) + intervalDecl("l2", "u2", size) +
-             (for ((a, b) <- points)
-              yield "(assert (or (> l1 " + a + ") (< u1 " + a + ") " +
-                                "(> l2 " + b + ") (< u2 " + b + ")))\n").mkString,
-             "(maximize (+ (- u1 l1) 1))\n(maximize (+ (- u2 l2) 1))\n",
-             Some("(maximize u1)\n(minimize l1)\n(maximize u2)\n(minimize l2)\n"))
+    val name =
+      "rectangles-" + (if (area) "area-" else "") +
+      size + "-" + pointNum + "-" + seed
+
+    def score(label : Any) =
+      (label : @unchecked) match {
+        case (x, y) if area => List(length(x) * length(y))
+        case (x, y)         => List(length(x), length(y))
+      }
+
+    val constraints =
+      intervalDecl("l1", "u1", size) + intervalDecl("l2", "u2", size) +
+      (for ((a, b) <- points)
+       yield "(assert (or (> l1 " + a + ") (< u1 " + a + ") " +
+                         "(> l2 " + b + ") (< u2 " + b + ")))\n").mkString
+
+    if (area)
+      Instance(name, List(cached, greedy), score _, constraints,
+               "(declare-const area Int)\n" +
+               "(assert (= area (* (+ (- u1 l1) 1) (+ (- u2 l2) 1))))\n" +
+               "(maximize area)\n",
+               None,
+               bitVectors = Some(areaBitVectors(size, points)))
+    else
+      Instance(name, List(cached, greedy), score _, constraints,
+               "(maximize (+ (- u1 l1) 1))\n(maximize (+ (- u2 l2) 1))\n",
+               Some("(maximize u1)\n(minimize l1)\n" +
+                    "(maximize u2)\n(minimize l2)\n"))
+  }
+
+  /** Rectangles with maximum area, encoded using bit-vectors that are wide
+   *  enough to represent the area of the whole square */
+  private def areaBitVectors(size : Int, points : Seq[(Int, Int)])
+                           : (String, String) = {
+    val width = (BigInt(size) * size).bitLength
+    def const(n : Int) = "(_ bv" + n + " " + width + ")"
+    def decl(x : String) =
+      "(declare-const " + x + " (_ BitVec " + width + "))\n"
+    def interval(l : String, u : String) =
+      decl(l) + decl(u) +
+      "(assert (and (bvule " + l + " " + u + ") " +
+      "(bvult " + u + " " + const(size) + ")))\n"
+    def length(l : String, u : String) =
+      "(bvadd (bvsub " + u + " " + l + ") " + const(1) + ")"
+
+    (interval("l1", "u1") + interval("l2", "u2") +
+     (for ((a, b) <- points)
+      yield "(assert (or (bvugt l1 " + const(a) + ") " +
+                        "(bvult u1 " + const(a) + ") " +
+                        "(bvugt l2 " + const(b) + ") " +
+                        "(bvult u2 " + const(b) + ")))\n").mkString +
+     decl("area") +
+     "(assert (= area (bvmul " + length("l1", "u1") + " " +
+                                length("l2", "u2") + ")))\n",
+     "(maximize area)\n")
   }
 
   /** Weighted independent sets in a random graph */
@@ -295,6 +353,10 @@ object SMTComparison {
          rectangles(1000, 20) _,
          rectangles(1000, 100) _,
          rectangles(1000000, 20) _,
+         rectangles(100, 20, true) _,
+         rectangles(1000, 20, true) _,
+         rectangles(1000, 100, true) _,
+         rectangles(1000000, 20, true) _,
          independentSets(16, 24) _,
          independentSets(30, 60) _,
          independentSets(50, 100) _,
@@ -378,15 +440,23 @@ object SMTComparison {
     val paretoOption : String
     /** Command needed to optimise soft constraints */
     val softGoal : String
+    /** Whether to use the bit-vector encoding of an instance, if there is one */
+    val preferBitVectors : Boolean
 
-    private def script(instance : Instance, op : Op) : String =
+    private def script(instance : Instance, op : Op) : String = {
+      val (constraints, goals) =
+        instance.bitVectors match {
+          case Some(p) if preferBitVectors => p
+          case _ => (instance.constraints, instance.goals)
+        }
       "(set-option :produce-models true)\n" +
       "(set-option :opt.priority " +
       (if (op == AllMaximal) paretoOption else "lex") + ")\n" +
-      instance.constraints +
+      constraints +
       (if (op == AllMaximal) instance.limits.get
-       else if (instance.softWeights.isEmpty) instance.goals
+       else if (instance.softWeights.isEmpty) goals
        else softGoal)
+    }
 
     def optimumScript(instance : Instance) : String =
       script(instance, Optimal) + "(check-sat)\n(get-objectives)\n"
@@ -431,7 +501,8 @@ object SMTComparison {
         val output  =
           Iterator.continually(in.readLine).takeWhile(_ != null).mkString("\n")
         val start   = output indexOf "(objectives"
-        val value   = """\s(\d+)\)\s*(?:\n|$)""".r
+        // integers, or bit-vectors like (_ bv42 8)
+        val value   = """\s(?:\(_ bv)?(\d+)(?: \d+\))?\)\s*(?:\n|$)""".r
         val values  =
           (value findAllMatchIn output.substring(start max 0) map {
              m => BigInt(m group 1) }).toList
@@ -491,12 +562,14 @@ object SMTComparison {
        else List("-opt.maxsmt_engine=maxres"))
     val paretoOption = "par"
     val softGoal     = "(minimize goal)\n"
+    val preferBitVectors = true
   }
 
   private class Z3(path : String) extends Solver("z3") {
     def command(instance : Instance) = List(path, "-in")
     val paretoOption = "pareto"
     val softGoal     = ""
+    val preferBitVectors = false
   }
 
   //////////////////////////////////////////////////////////////////////////////
