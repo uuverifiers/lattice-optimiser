@@ -218,23 +218,19 @@ class BitSetLattice private (val width : Int) extends OptLattice[BitSet, Int] {
 
   def nodeCount : BigInt = BigInt(1) << width
 
-  private[lattopt] override def isRelativelyComplemented : Boolean = true
-
   def oneStepDifference(lower : LatticeObject,
                         upper : LatticeObject) : Option[LatticeObject] = {
     val step = upper -- lower
     if (step.size == 1) Some(top ^ step) else None
   }
 
-  def incomparableFeasibleObjects(lowerBound : LatticeObject,
-                                  comp : LatticeObject)
-                                 : Iterator[LatticeObject] =
-    if (latticeOrder.lteq(comp, lowerBound))
-      Iterator.empty
-    else if (latticeOrder.lteq(lowerBound, comp))
-      for (t <- (top ^ comp).iterator) yield (lowerBound + t)
-    else
-      Iterator single lowerBound
+  /**
+   * This only considers the largest element of <code>comps</code>, for which
+   * the number of returned objects is minimal.
+   */
+  def notBelow(lowerBound : LatticeObject,
+               comps : Seq[LatticeObject]) : Iterator[LatticeObject] =
+    for (t <- (top &~ (comps maxBy (_.size))).iterator) yield (lowerBound + t)
 
   override def toString : String = "BitSetLattice(" + width + ")"
 

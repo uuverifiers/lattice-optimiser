@@ -29,7 +29,7 @@
 
 package lattopt.lattices;
 
-import lattopt.util.{RandomDataSource, Util}
+import lattopt.util.RandomDataSource
 
 object ProductLattice {
 
@@ -98,41 +98,24 @@ object ProductLattice {
   }
 
   /**
-   * Given <code>lowerBound <= comp</code>, cover all feasible objects
-   * <code>o >= lowerBound</code> of one of the components of a product that
-   * are incomparable to <code>comp</code>, and if <code>above</code> is set
-   * also the feasible objects <code>o > comp</code>. The flag
-   * <code>equal</code> tells whether <code>lowerBound == comp</code>.
+   * Split up the constraints of <code>notBelow</code> for a product. The
+   * objects <code>o</code> that are not below any of the constraints
+   * <code>comps</code> are covered by two cases, where <code>c</code> is the
+   * first constraint: <ol> <li>If not <code>o._2 &lt;= c._2</code>, then
+   * the second component also has to exceed the constraints that cannot be
+   * exceeded in the first component.</li> <li>If <code>o._2 &lt;=
+   * c._2</code>, then the first component has to exceed all constraints
+   * <code>d</code> with <code>c._2 &lt;= d._2</code>.</li> </ol>
+   * The result are the constraints for the first component in case 2, and for
+   * the second component in case 1.
    */
-  private[lattices] def coverNotBelow
-              [Label, Score, L <: OptLattice[Label, Score]]
-              (lattice : L)
-              (lowerBound : lattice.LatticeObject,
-               comp : lattice.LatticeObject,
-               equal : Boolean,
-               above : Boolean)
-            : Iterator[lattice.LatticeObject] = {
-    def successors = (lattice succ comp) filter (lattice isFeasible _)
-
-    if (equal) {
-      // no object above lowerBound is incomparable to comp, and the
-      // successors are incomparable to each other
-      if (above) successors else Iterator.empty
-    } else {
-      val incomp = lattice.incomparableFeasibleObjects(lowerBound, comp)
-
-      /*
-         If the lattice is relatively complemented, then the objects
-         o > comp are already covered by incomp: there is a c with
-         meet(comp, c) == lowerBound and join(comp, c) == o. Since
-         lowerBound < comp < o, this c is incomparable to comp, and it is
-         feasible because of c <= o.
-       */
-      if (above && !lattice.isRelativelyComplemented)
-        Util.minObjects(incomp ++ successors)(lattice.latticeOrder)
-      else
-        incomp
-    }
+  private[lattices] def splitConstraints[A, B]
+              (comps : Seq[(A, B)], topA : A,
+               orderA : PartialOrdering[A], orderB : PartialOrdering[B])
+            : (Seq[A], Seq[B]) = {
+    val c = comps.head
+    (for (d <- comps; if orderB.lteq(c._2, d._2)) yield d._1,
+     c._2 +: (for (d <- comps.tail; if orderA.lteq(topA, d._1)) yield d._2))
   }
 
 }
@@ -143,7 +126,7 @@ class ProductLattice[LabelA, LabelB, ScoreA, ScoreB,
                     (val a : A, val b : B)
                     extends OptLattice[(LabelA, LabelB), (ScoreA, ScoreB)] {
 
-  import ProductLattice.coverNotBelow
+  import ProductLattice.splitConstraints
 
   type LatticeObject = (a.LatticeObject, b.LatticeObject)
 
@@ -151,9 +134,6 @@ class ProductLattice[LabelA, LabelB, ScoreA, ScoreB,
     "" + a + " * " + b
 
   def nodeCount : BigInt = a.nodeCount * b.nodeCount
-
-  private[lattopt] override val isRelativelyComplemented : Boolean =
-    a.isRelativelyComplemented && b.isRelativelyComplemented
 
   val top = (a.top, b.top)
   val bottom = (a.bottom, b.bottom)
@@ -235,72 +215,15 @@ class ProductLattice[LabelA, LabelB, ScoreA, ScoreB,
 
   //////////////////////////////////////////////////////////////////////////////
 
-  /**
-     For c = comp:
+  def notBelow(lowerBound : LatticeObject,
+               comps : Seq[LatticeObject]) : Iterator[LatticeObject] = {
+    val (lowerBound1, lowerBound2) = lowerBound
+    val (comps1, comps2) =
+      splitConstraints(comps, a.top, a.latticeOrder, b.latticeOrder)
 
-     o is comparable to c
-     <=>
-     !(o <= c) && !(o >= c)
-     <=>
-     !(o1 <= c1 && o2 <= c2) && !(o1 >= c1 && o2 >= c2)
-     <=>
-     (!(o1 <= c1) || !(o2 <= c2)) && (!(o1 >= c1) || !(o2 >= c2))
-
-     <=>
-     !(o1 <= c1) && !(o1 >= c1) ||
-     !(o2 <= c2) && !(o2 >= c2) ||
-     !(o1 <= c1) && !(o2 >= c2) ||
-     !(o1 >= c1) && !(o2 <= c2)
-
-     <=>
-     o1 and c1 are incomparable ||
-     o2 and c2 are incomparable ||
-     !(o1 <= c1) && !(o2 >= c2) ||
-     !(o1 >= c1) && !(o2 <= c2)
-
-     <=>
-     o1 and c1 are incomparable ||
-     o2 and c2 are incomparable ||
-     (o1 > c1) && (o2 < c2) ||
-     (o1 < c1) && (o2 > c2)
-
-   */
-  def incomparableFeasibleObjects(lowerBound : LatticeObject,
-                                  comp : LatticeObject)
-                                : Iterator[LatticeObject] =
-    if (latticeOrder.lteq(comp, lowerBound)) {
-      Iterator.empty
-    } else if (latticeOrder.lteq(lowerBound, comp)) {
-
-      val (lowerBound1, lowerBound2) = lowerBound
-      val (comp1,       comp2)       = comp
-
-      // since lowerBound <= comp, this checks whether the components are equal
-      val equalLeft  = a.latticeOrder.lteq(comp1, lowerBound1)
-      val equalRight = b.latticeOrder.lteq(comp2, lowerBound2)
-
-      /*
-         Cover elements o such that
-         o2 and c2 are incomparable || (o1 < c1) && (o2 > c2)
-       */
-      val allIncompRight =
-        coverNotBelow[LabelB, ScoreB, B](b)(
-                      lowerBound2, comp2, equalRight, !equalLeft)
-
-      /*
-         Cover elements o such that
-         o1 and c1 are incomparable || (o1 > c1) && (o2 < c2)
-       */
-      val allIncompLeft =
-        coverNotBelow[LabelA, ScoreA, A](a)(
-                      lowerBound1, comp1, equalLeft, !equalRight)
-
-      (for (x <- allIncompRight) yield (lowerBound1, x)) ++
-      (for (x <- allIncompLeft)  yield (x, lowerBound2))
-
-    } else {
-      Iterator single lowerBound
-    }
+    (for (x <- b.notBelow(lowerBound2, comps2)) yield (lowerBound1, x)) ++
+    (for (x <- a.notBelow(lowerBound1, comps1)) yield (x, lowerBound2))
+  }
 
   sanityCheck
 

@@ -291,6 +291,7 @@ The code is organised in three packages:
 - `lattopt.lattices`: the interfaces `Lattice` and `OptLattice`, and all lattice
   classes. The comments in `Lattice.scala` define the contracts of the methods.
 - `lattopt.algorithms`: the search algorithms and the cache for predicates.
+  [doc/search.md](doc/search.md) explains the search and why it is correct.
 - `lattopt.util`: helper classes.
 
 ### Tests

@@ -144,8 +144,8 @@ object LatticeLawsTests extends Properties("LatticeLaws") {
     def feasibleObjectIterator  = objectIterator
     def oneStepDifference(lower : Int, upper : Int) =
       if (upper == lower + 1) Some(lower) else None
-    def incomparableFeasibleObjects(lowerBound : Int, comp : Int) =
-      Iterator.empty
+    def notBelow(lowerBound : Int, comps : Seq[Int]) =
+      Iterator(comps.max + 1) filter (_ < n)
   }
 
   /** Random predicate on pairs. Conflicts can also be only in the first
@@ -213,7 +213,7 @@ object LatticeLawsTests extends Properties("LatticeLaws") {
     ProductLattice(List.fill(3)(BitSetLattice(2))) cachedFilter {
       x => (x map (_.size)).sum <= 3 })
 
-  // Products of lattices that are not relatively complemented
+  // Products of lattices that are not bit-sets
 
   opt("chain")                (chain(4))
   opt("product of chains")    (chain(4) * chain(3))

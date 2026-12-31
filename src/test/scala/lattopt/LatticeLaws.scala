@@ -35,6 +35,8 @@ import lattopt.util.SeededRandomDataSource
 
 import org.scalacheck.{Prop, Properties}
 
+import scala.util.Random
+
 /**
  * Exhaustive checks of the contracts documented in <code>Lattice</code>
  * and <code>OptLattice</code>, and of the search algorithms, on small
@@ -120,16 +122,6 @@ object LatticeLaws {
                      (!(lteq(z, x) && lteq(z, y)) || lteq(z, m)) })))
         yield "join/meet not least/greatest bound: " + x + ", " + y +
               ", join " + j + ", meet " + m
-      }
-
-      law("isRelativelyComplemented") { (l, objs) =>
-        val os = objs.asInstanceOf[IndexedSeq[l.LatticeObject]]
-        import l.latticeOrder.lteq
-        for (_ <- Iterator(()); if l.isRelativelyComplemented;
-             x <- os.iterator; y <- os.iterator; if lteq(x, y);
-             z <- os.iterator; if lteq(y, z);
-             if !(os exists { c => l.meet(y, c) == x && l.join(y, c) == z }))
-        yield "no relative complement: " + x + ", " + y + ", " + z
       }
 
       law("succ and pred") { (l, objs) =>
@@ -233,6 +225,34 @@ object LatticeLaws {
                if l.meet(y, r) != x ||
                   (os exists { z => lteq(x, z) && !lteq(y, z) && !lteq(z, r) }))
           yield "oneStepDifference(" + x + ", " + y + ") is " + r)
+      }
+
+      property("notBelow") = Prop.delay {
+        val l        = mk()
+        val os       = l.objectIterator.toIndexedSeq
+        val feasible = os filter (l isFeasible _)
+        val rand     = new Random(0)
+        import l.latticeOrder.lteq
+
+        // all sequences of one or two constraints, and some longer ones
+        def constraints(lb : l.LatticeObject) = {
+          val above = os filter (lteq(lb, _))
+          (for (x <- above.iterator) yield Seq(x)) ++
+          (for (x <- above.iterator; y <- above.iterator) yield Seq(x, y)) ++
+          (for (n <- Iterator.range(0, 20))
+           yield Seq.fill(3 + n / 4)(above(rand nextInt above.size)))
+        }
+
+        noViolation(
+          for (lb <- feasible.iterator; comps <- constraints(lb);
+               res      = l.notBelow(lb, comps).toList;
+               expected = feasible filter { x =>
+                            lteq(lb, x) && !(comps exists (lteq(x, _))) };
+               if !(res forall { x =>
+                      (l isFeasible x) && lteq(lb, x) &&
+                      (comps exists { c => !lteq(x, c) }) }) ||
+                  !(expected forall { x => res exists (lteq(_, x)) }))
+          yield "notBelow(" + lb + ", " + comps + ") is " + res)
       }
 
       property("incomparableFeasibleObjects") = Prop.delay {

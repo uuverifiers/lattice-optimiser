@@ -92,15 +92,6 @@ trait Lattice[Label] {
   /** Iterate over the objects of this lattice */
   def objectIterator : Iterator[LatticeObject]
 
-  /**
-   * Tell whether the lattice is known to be relatively complemented: for
-   * all <code>x <= y <= z</code> there is some <code>c</code> such that
-   * <code>meet(y, c) == x</code> and <code>join(y, c) == z</code>. This is
-   * used to optimise the enumeration of incomparable objects in products,
-   * it is always correct to return <code>false</code>.
-   */
-  private[lattopt] def isRelativelyComplemented : Boolean = false
-
   /** Check whether the lattice is well-defined **/
   protected def sanityCheck : Unit = {
     assert(latticeOrder.gteq(top, bottom))
@@ -160,6 +151,27 @@ trait OptLattice[Label, Score] extends Lattice[Label] {
                         upper : LatticeObject) : Option[LatticeObject]
 
   /**
+   * Given a feasible element <code>lowerBound</code>, and a non-empty
+   * sequence <code>comps</code> of objects <code>&gt;= lowerBound</code>,
+   * compute a set <code>S</code> of feasible objects
+   * <code>&gt;= lowerBound</code> such that <ol> <li> for every
+   * <code>u in S</code> there is some <code>c in comps</code> such that
+   * not <code>u &lt;= c</code>, and</li> <li> for every feasible object
+   * <code>o &gt;= lowerBound</code> such that not <code>o &lt;= c</code>
+   * for all <code>c in comps</code>, there is an element
+   * <code>u in S</code> such that <code>u &lt;= o</code>.</li> </ol>
+   *
+   * This means that objects that are not below any of the <code>comps</code>
+   * can be found by calling the method repeatedly, each time with the
+   * elements of <code>comps</code> that are still above the new lower bound.
+   * It is correct to consider only one element of <code>comps</code>, but
+   * taking more elements into account can make <code>S</code> smaller. The
+   * order of <code>comps</code> is a hint which elements to consider first.
+   */
+  def notBelow(lowerBound : LatticeObject,
+               comps : Seq[LatticeObject]) : Iterator[LatticeObject]
+
+  /**
    * Given a feasible element <code>lowerBound</code>, compute a set
    * <code>S</code> of feasible objects <code>&gt;= lowerBound</code>
    * that are <ol> <li> incomparable to <code>comp</code>, and</li>
@@ -170,7 +182,15 @@ trait OptLattice[Label, Score] extends Lattice[Label] {
    */
   def incomparableFeasibleObjects(lowerBound : LatticeObject,
                                   comp : LatticeObject)
-                                : Iterator[LatticeObject]
+                                : Iterator[LatticeObject] =
+    if (latticeOrder.lteq(comp, lowerBound))
+      Iterator.empty
+    else if (latticeOrder.lteq(lowerBound, comp))
+      // an object that is incomparable to comp cannot be above any of the
+      // objects that are removed
+      notBelow(lowerBound, Seq(comp)) filterNot (latticeOrder.lteq(comp, _))
+    else
+      Iterator single lowerBound
 
   //////////////////////////////////////////////////////////////////////////////
 

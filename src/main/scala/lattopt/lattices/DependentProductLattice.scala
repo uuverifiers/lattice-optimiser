@@ -58,7 +58,7 @@ class DependentProductLattice[LabelA, LabelB, ScoreA, ScoreB,
       extends OptLattice[LabelB, (ScoreA, ScoreB)] {
 
   import DependentProductLattice.BLatticeCacheSize
-  import ProductLattice.coverNotBelow
+  import ProductLattice.splitConstraints
 
   // has to be initialised before the first call to bLattice
   private val bLattices =
@@ -107,9 +107,6 @@ class DependentProductLattice[LabelA, LabelB, ScoreA, ScoreB,
   }
 
   def nodeCount : BigInt = a.nodeCount * bBaseLattice.nodeCount
-
-  private[lattopt] override def isRelativelyComplemented : Boolean =
-    a.isRelativelyComplemented && bBaseLattice.isRelativelyComplemented
 
   val top    = (a.top,    bBaseLattice.top)
   val bottom = (a.bottom, bBaseLattice.bottom)
@@ -217,51 +214,23 @@ class DependentProductLattice[LabelA, LabelB, ScoreA, ScoreB,
       None
     }
 
-  def incomparableFeasibleObjects(lowerBound : LatticeObject,
-                                  comp : LatticeObject)
-                                : Iterator[LatticeObject] =
-    if (latticeOrder.lteq(comp, lowerBound)) {
-      Iterator.empty
-    } else if (latticeOrder.lteq(lowerBound, comp)) {
+  def notBelow(lowerBound : LatticeObject,
+               comps : Seq[LatticeObject]) : Iterator[LatticeObject] = {
+    val (lowerBound1, lowerBound2) = lowerBound
+    val (comps1, comps2) =
+      splitConstraints(comps, a.top, a.latticeOrder, bBaseLattice.latticeOrder)
 
-      val (lowerBound1, lowerBound2) = lowerBound
-      val (comp1,       comp2)       = comp
+    // objects that are feasible for some x >= lowerBound1 are also feasible
+    // for lowerBound1
+    val b = bLattice(lowerBound1)
 
-      val b = bLattice(lowerBound1)
-
-      val lowerBound2_b = cb(b)(lowerBound2)
-      val comp2_b       = cb(b)(comp2)
-
-      // since lowerBound <= comp, this checks whether the components are equal
-      val equalLeft  = a.latticeOrder.lteq(comp1, lowerBound1)
-      val equalRight = b.latticeOrder.lteq(comp2_b, lowerBound2_b)
-
-      /*
-         Cover elements o such that
-         o2 and c2 are incomparable || (o1 < c1) && (o2 > c2)
-       */
-      val allIncompRight =
-        coverNotBelow[LabelB, ScoreB, b.type](b)(
-                      lowerBound2_b, comp2_b, equalRight, !equalLeft)
-
-      /*
-         Cover elements o such that
-         o1 and c1 are incomparable || (o1 > c1) && (o2 < c2)
-       */
-      val allIncompLeft =
-        coverNotBelow[LabelA, ScoreA, a.type](a)(
-                      lowerBound1, comp1, equalLeft, !equalRight)
-
-      (for (x <- allIncompRight)
-       yield (lowerBound1, cB(x))) ++
-      (for (x <- allIncompLeft;
-            b = bLattice(x);
-            if b isFeasible cb(b)(lowerBound2))
-       yield (x, lowerBound2))
-
-    } else {
-      Iterator single lowerBound
-    }
+    (for (x <- b.notBelow(cb(b)(lowerBound2), comps2 map (cb(b)(_))))
+     yield (lowerBound1, cB(x))) ++
+    (for (x <- a.notBelow(lowerBound1, comps1);
+          b = bLattice(x);
+          if b isFeasible cb(b)(lowerBound2))
+     yield (x, lowerBound2))
+  }
 
   sanityCheck
 

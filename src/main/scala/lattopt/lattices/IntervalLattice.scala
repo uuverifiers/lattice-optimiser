@@ -274,61 +274,80 @@ class IntervalLattice protected (val lowerLimit : BigInt,
     }
   }
 
-  def incomparableFeasibleObjects(lowerBound : LatticeObject,
-                                  comp : LatticeObject)
-                                : Iterator[LatticeObject] =
-    if (latticeOrder.lteq(comp, lowerBound)) {
-      Iterator.empty
-    } else if (latticeOrder.lteq(lowerBound, comp)) {
-      val (a, b) = comp
+  /**
+   * The returned intervals are not below any element of <code>comps</code>,
+   * and they are the minimal intervals with this property.
+   */
+  def notBelow(lowerBound : LatticeObject,
+               comps : Seq[LatticeObject]) : Iterator[LatticeObject] = {
+    val cs = maximalIntervals(comps)
+    val n  = cs.size
 
-      if (isEmpty(lowerBound)) {
-        // the points that are not in comp, and the infinite intervals that
-        // are not above any such point
-        (if (b == upperLimit && b < maxUpper && a < b)
-           Iterator single interval(b, maxUpper) else Iterator.empty) ++
-        (if (a == lowerLimit && a > minLower && a < b)
-           Iterator single interval(minLower, a) else Iterator.empty) ++
-        pointsOutside(a, b)
-      } else {
-        // an object not below comp has to exceed one of the limits of comp. It
-        // is then above comp if it also includes the other limit
-        (if (a > minLower && lowerBound._2 < b)
-           Iterator single interval(a - 1, lowerBound._2)
-         else
-           Iterator.empty) ++
-        (if (b < maxUpper && lowerBound._1 > a)
-           Iterator single interval(lowerBound._1, b + 1)
-         else
-           Iterator.empty)
-      }
+    if (!isEmpty(lowerBound)) {
+      // an object has to exceed the first k elements of cs at the upper limit,
+      // and the other elements at the lower limit
+      for (k <- (0 to n).iterator;
+           a = if (k == n) lowerBound._1 else cs(k)._1 - 1;
+           b = if (k == 0) lowerBound._2 else cs(k - 1)._2 + 1;
+           if a >= minLower && b <= maxUpper)
+      yield interval(a, b)
+    } else if (n == 0) {
+      points(lowerLimit, upperLimit)
     } else {
-      Iterator single lowerBound
+      val (firstA, _) = cs.head
+      val (_, lastB)  = cs.last
+
+      // intervals that exceed neighbouring elements of cs without a gap, the
+      // infinite intervals that are not above any point outside of cs, and
+      // the points outside of cs
+      (for (i <- (1 until n).iterator; if cs(i)._1 - 1 <= cs(i - 1)._2)
+       yield interval(cs(i)._1 - 1, cs(i - 1)._2 + 1)) ++
+      (if (lastB == upperLimit && lastB < maxUpper)
+         Iterator single interval(lastB, maxUpper) else Iterator.empty) ++
+      (if (firstA == lowerLimit && firstA > minLower)
+         Iterator single interval(minLower, firstA) else Iterator.empty) ++
+      points(lowerLimit, firstA - 1) ++
+      (for (i <- (1 until n).iterator;
+            x <- points(cs(i - 1)._2 + 1, cs(i)._1 - 1)) yield x) ++
+      points(lastB + 1, upperLimit)
     }
+  }
 
   /**
-   * Enumerate the intervals <code>[i, i]</code> for all points <code>i</code>
-   * of the range that are not in <code>[a, b]</code>. The points are
-   * enumerated in the order of a binary subdivision: the search will often
-   * extend the points to some fixed limit, and in this order only
-   * logarithmically many of the resulting intervals are not implied by
-   * earlier ones, and require a call to a cached predicate.
+   * The non-empty intervals that are not contained in any of the other
+   * intervals, sorted by their limits; both limits are strictly increasing.
    */
-  private def pointsOutside(a : BigInt, b : BigInt) : Iterator[LatticeObject] = {
-    val below = (a - lowerLimit) max 0
-    val num   = below + ((upperLimit - b) max 0)
+  private def maximalIntervals(xs : Seq[LatticeObject])
+                             : IndexedSeq[LatticeObject] = {
+    val res = Vector.newBuilder[LatticeObject]
+    var maxB = minLower - 1
+    for (x <- xs filterNot (isEmpty _) sortBy { case (a, b) => (a, -b) })
+      if (x._2 > maxB) {
+        res += x
+        maxB = x._2
+      }
+    res.result()
+  }
+
+  /**
+   * Enumerate the intervals <code>[i, i]</code> for the points
+   * <code>a, ..., b</code> of the range. The points are enumerated in the
+   * order of a binary subdivision: the search will often extend the points to
+   * some fixed limit, and in this order only logarithmically many of the
+   * resulting intervals are not implied by earlier ones, and require a call to
+   * a cached predicate.
+   */
+  private def points(a : BigInt, b : BigInt) : Iterator[LatticeObject] = {
+    val last = b - a
 
     // 0, followed by the odd multiples of 2^k, for decreasing k
     val indexes =
-      bigIterator(0, (num - 1) min 0) ++
-      (for (k <- Iterator.range((num - 1).bitLength - 1, -1, -1);
-            i <- bigIterator(BigInt(1) << k, num - 1, BigInt(2) << k))
+      bigIterator(0, last min 0) ++
+      (for (k <- Iterator.range((last max 0).bitLength - 1, -1, -1);
+            i <- bigIterator(BigInt(1) << k, last, BigInt(2) << k))
        yield i)
 
-    for (i <- indexes) yield {
-      val p = if (i < below) lowerLimit + i else b + 1 + (i - below)
-      interval(p, p)
-    }
+    for (i <- indexes) yield interval(a + i, a + i)
   }
 
   /**
