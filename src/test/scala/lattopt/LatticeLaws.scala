@@ -30,10 +30,12 @@
 package lattopt;
 
 import lattopt.lattices._
-import lattopt.algorithms.Algorithms
+import lattopt.algorithms.{Algorithms, AnytimeResult}
 import lattopt.util.SeededRandomDataSource
 
 import org.scalacheck.{Prop, Properties}
+
+import scala.util.Random
 
 /**
  * Exhaustive checks of the contracts documented in <code>Lattice</code>
@@ -96,7 +98,7 @@ object LatticeLaws {
                 case (false, true)  => Some(1)
                 case (false, false) => None
               };
-              if (tryCompare(x, y) map (_.signum)) != expected)
+              if (tryCompare(x, y) map (Integer.signum(_))) != expected)
          yield "tryCompare inconsistent with lteq: " + x + ", " + y)
       }
 
@@ -225,6 +227,34 @@ object LatticeLaws {
           yield "oneStepDifference(" + x + ", " + y + ") is " + r)
       }
 
+      property("notBelow") = Prop.delay {
+        val l        = mk()
+        val os       = l.objectIterator.toIndexedSeq
+        val feasible = os filter (l isFeasible _)
+        val rand     = new Random(0)
+        import l.latticeOrder.lteq
+
+        // all sequences of one or two constraints, and some longer ones
+        def constraints(lb : l.LatticeObject) = {
+          val above = os filter (lteq(lb, _))
+          (for (x <- above.iterator) yield Seq(x)) ++
+          (for (x <- above.iterator; y <- above.iterator) yield Seq(x, y)) ++
+          (for (n <- Iterator.range(0, 20))
+           yield Seq.fill(3 + n / 4)(above(rand nextInt above.size)))
+        }
+
+        noViolation(
+          for (lb <- feasible.iterator; comps <- constraints(lb);
+               res      = l.notBelow(lb, comps).toList;
+               expected = feasible filter { x =>
+                            lteq(lb, x) && !(comps exists (lteq(x, _))) };
+               if !(res forall { x =>
+                      (l isFeasible x) && lteq(lb, x) &&
+                      (comps exists { c => !lteq(x, c) }) }) ||
+                  !(expected forall { x => res exists (lteq(_, x)) }))
+          yield "notBelow(" + lb + ", " + comps + ") is " + res)
+      }
+
       property("incomparableFeasibleObjects") = Prop.delay {
         val l        = mk()
         val os       = l.objectIterator.toIndexedSeq
@@ -256,12 +286,17 @@ object LatticeLaws {
                  implicit val randomData = new SeededRandomDataSource(seed)
                  val maxRes  = Algorithms.maximalFeasibleObjects(l)(lb).toList
                  val optRes  = Algorithms.optimalFeasibleObjects(l)(lb)
+                 val anyRes  = Algorithms.anytimeOptimalFeasibleObjects(l)(
+                                                               lb, () => false)
                  val meetRes = Algorithms.maximalFeasibleObjectMeet(l)(lb)
                  Iterator(
                    (maxRes.size == maximal.size && maxRes.toSet == maximal.toSet,
                     "maximalFeasibleObjects: " + maxRes + ", expected " + maximal),
                    (optRes == optimal.toSet,
                     "optimalFeasibleObjects: " + optRes + ", expected " + optimal),
+                   (anyRes == AnytimeResult(optimal.toSet, true),
+                    "anytimeOptimalFeasibleObjects: " + anyRes +
+                    ", expected " + optimal),
                    (meetRes == l.nmeet(maximal : _*),
                     "maximalFeasibleObjectMeet: " + meetRes)
                  ) collect {

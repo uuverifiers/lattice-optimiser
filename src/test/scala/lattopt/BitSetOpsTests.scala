@@ -34,6 +34,7 @@ import lattopt.util.BitSetOps
 import org.scalacheck.{Prop, Properties}
 
 import scala.collection.immutable.BitSet
+import scala.collection.mutable.{BitSet => MBitSet}
 import scala.util.Random
 
 object BitSetOpsTests extends Properties("BitSetOps") {
@@ -54,6 +55,42 @@ object BitSetOpsTests extends Properties("BitSetOps") {
           BitSetOps.subsetOf(x, x | y) && BitSetOps.subsetOf(x & y, y)
         }
       }
+    }
+  }
+
+  /** Slices that start, end, or are contained in different machine words */
+  property("slice") = Prop.delay {
+    val rand   = new Random(0)
+    val bounds = List(0, 1, 5, 63, 64, 65, 127, 128, 129, 192, 300)
+
+    (0 until 100) forall { _ =>
+      val x = BitSet((0 until 300) filter { _ => rand.nextBoolean() } : _*)
+      List(x, x filter (_ < 70), BitSet()) forall { y =>
+        bounds forall { from =>
+          bounds forall { width =>
+            val expected =
+              BitSet((0 until width) filter { n => y(from + n) } : _*)
+            val slice = BitSetOps.slice(y, from, width)
+            slice == expected && slice.hashCode == expected.hashCode
+          }
+        }
+      }
+    }
+  }
+
+  /** The result must not change when the mutable set is modified */
+  property("toImmutable") = Prop.delay {
+    List(0, 1, 64, 65, 128, 129, 300) forall { width =>
+      val x = new MBitSet
+      x ++= (0 until width)
+
+      val expected = BitSet((0 until width) : _*)
+      val copy     = BitSetOps.toImmutable(x)
+      val equal    = copy == expected && copy.hashCode == expected.hashCode
+
+      for (n <- 0 until width)
+        x -= n
+      equal && copy == expected
     }
   }
 

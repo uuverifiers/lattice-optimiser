@@ -29,7 +29,7 @@
 
 package lattopt.lattices;
 
-import lattopt.util.{RandomDataSource, Util}
+import lattopt.util.RandomDataSource
 
 import java.util.{LinkedHashMap => JLinkedHashMap, Map => JMap}
 
@@ -58,6 +58,7 @@ class DependentProductLattice[LabelA, LabelB, ScoreA, ScoreB,
       extends OptLattice[LabelB, (ScoreA, ScoreB)] {
 
   import DependentProductLattice.BLatticeCacheSize
+  import ProductLattice.splitConstraints
 
   // has to be initialised before the first call to bLattice
   private val bLattices =
@@ -213,69 +214,23 @@ class DependentProductLattice[LabelA, LabelB, ScoreA, ScoreB,
       None
     }
 
-  def incomparableFeasibleObjects(lowerBound : LatticeObject,
-                                  comp : LatticeObject)
-                                : Iterator[LatticeObject] =
-    if (latticeOrder.lteq(comp, lowerBound)) {
-      Iterator.empty
-    } else if (latticeOrder.lteq(lowerBound, comp)) {
+  def notBelow(lowerBound : LatticeObject,
+               comps : Seq[LatticeObject]) : Iterator[LatticeObject] = {
+    val (lowerBound1, lowerBound2) = lowerBound
+    val (comps1, comps2) =
+      splitConstraints(comps, a.top, a.latticeOrder, bBaseLattice.latticeOrder)
 
-      /*
-         Cover elements o such that
-         o1 and c1 are incomparable || o2 and c2 are incomparable
-       */
-  
-      val (lowerBound1, lowerBound2) = lowerBound
-      val (comp1,       comp2)       = comp
+    // objects that are feasible for some x >= lowerBound1 are also feasible
+    // for lowerBound1
+    val b = bLattice(lowerBound1)
 
-      val b = bLattice(lowerBound1)
-
-      val lowerBound2_b = cb(b)(lowerBound2)
-      val comp2_b       = cb(b)(comp2)
-
-      val incompLeft    = a.incomparableFeasibleObjects(lowerBound1, comp1)
-      val incompRight   = b.incomparableFeasibleObjects(lowerBound2_b, comp2_b)
-
-      /* (o1 < c1) && (o2 > c2) */
-      val allIncompRight =
-        if (a.latticeOrder.lt(lowerBound1, comp1)) {
-          val rightSuccessors =
-            b.join(lowerBound2_b, comp2_b) match {
-              case `comp2_b` => b succ comp2_b
-              case x         => Iterator single x
-            }
-
-          Util.minObjects(incompRight ++ (rightSuccessors filter b.isFeasible))(
-                          b.latticeOrder)
-        } else {
-          incompRight
-        }
-  
-      /* (o1 > c1) && (o2 < c2) */
-      val allIncompLeft =
-        if (bBaseLattice.latticeOrder.lt(lowerBound2, comp2)) {
-          val leftSuccessors =
-            a.join(lowerBound1, comp1) match {
-              case `comp1` => a succ comp1
-              case x       => Iterator single x
-            }
-
-          Util.minObjects(incompLeft ++ (leftSuccessors filter a.isFeasible))(
-                          a.latticeOrder)
-        } else {
-          incompLeft
-        }
-  
-      (for (x <- allIncompRight)
-       yield (lowerBound1, cB(x))) ++
-      (for (x <- allIncompLeft;
-            b = bLattice(x);
-            if b isFeasible cb(b)(lowerBound2))
-       yield (x, lowerBound2))
-
-    } else {
-      Iterator single lowerBound
-    }
+    (for (x <- b.notBelow(cb(b)(lowerBound2), comps2 map (cb(b)(_))))
+     yield (lowerBound1, cB(x))) ++
+    (for (x <- a.notBelow(lowerBound1, comps1);
+          b = bLattice(x);
+          if b isFeasible cb(b)(lowerBound2))
+     yield (x, lowerBound2))
+  }
 
   sanityCheck
 

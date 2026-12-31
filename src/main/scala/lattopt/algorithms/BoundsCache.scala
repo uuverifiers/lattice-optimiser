@@ -135,7 +135,7 @@ abstract class PredicateCache[A <: Lattice[_], LObject]
       }
       i = i + 1
     }
-    bounds.trimEnd(bounds.size - j)
+    bounds.remove(j, bounds.size - j)
     bounds += newBound
   }
 

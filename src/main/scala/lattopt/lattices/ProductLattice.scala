@@ -29,13 +29,105 @@
 
 package lattopt.lattices;
 
-import lattopt.util.{RandomDataSource, Util}
+import lattopt.util.RandomDataSource
+
+object ProductLattice {
+
+  /**
+   * Construct the product of any number of lattices. Objects are labelled
+   * with the sequence of the labels of the factors, and the score is the sum
+   * of the scores of the factors; the scores of the factors therefore have to
+   * be ordered numerically.
+   *
+   * The product is represented as a balanced tree of binary products, which is
+   * more efficient than applying <code>*</code> repeatedly. For products of
+   * bit-sets or power-sets, <code>BitSetLattice.product</code> and
+   * <code>PowerSetLattice.product</code> are more efficient.
+   */
+  def apply[Label, Score](factors : Seq[OptLattice[Label, Score]])
+                         (implicit snum : Numeric[Score])
+                        : OptLattice[IndexedSeq[Label], Score] =
+    if (factors.isEmpty) {
+      BitSetLattice(0) map (_ => IndexedSeq[Label]()) mapScore (_ => snum.zero)
+    } else {
+      val n    = factors.size
+      val tree = balancedTree(factors.toIndexedSeq)
+      new MappedLattice[IndexedSeq[Label], Score,
+                        tree.LatticeObject, tree.type](
+                        tree,
+                        x => leaves[Label](tree getLabel x, n),
+                        x => leaves[Score](tree toScore x, n).sum,
+                        snum)
+    }
+
+  /** Size of the left sub-tree of a balanced tree with n leaves */
+  private def leftSize(n : Int) : Int = n / 2
+
+  private def balancedTree(factors : IndexedSeq[OptLattice[_, _]])
+                         : OptLattice[_, _] =
+    if (factors.size == 1) {
+      factors.head
+    } else {
+      val (left, right) = factors splitAt leftSize(factors.size)
+      binaryProduct(balancedTree(left), balancedTree(right))
+    }
+
+  private def binaryProduct[LabelA, ScoreA, LabelB, ScoreB]
+                           (a : OptLattice[LabelA, ScoreA],
+                            b : OptLattice[LabelB, ScoreB])
+                          : OptLattice[_, _] =
+    a * b
+
+  /**
+   * Extract the leaves of a balanced tree that is represented using nested
+   * pairs. The leaves can be pairs themselves, so that their number
+   * <code>n</code> is needed to recognise them.
+   */
+  private def leaves[A](tree : Any, n : Int) : IndexedSeq[A] = {
+    val res = Vector.newBuilder[A]
+    def collect(t : Any, n : Int) : Unit =
+      if (n == 1) {
+        res += t.asInstanceOf[A]
+      } else {
+        val (left, right) = t.asInstanceOf[(Any, Any)]
+        collect(left, leftSize(n))
+        collect(right, n - leftSize(n))
+      }
+    collect(tree, n)
+    res.result()
+  }
+
+  /**
+   * Split up the constraints of <code>notBelow</code> for a product. The
+   * objects <code>o</code> that are not below any of the constraints
+   * <code>comps</code> are covered by two cases, where <code>c</code> is the
+   * first constraint: <ol> <li>If not <code>o._2 &lt;= c._2</code>, then
+   * the second component also has to exceed the constraints that cannot be
+   * exceeded in the first component.</li> <li>If <code>o._2 &lt;=
+   * c._2</code>, then the first component has to exceed all constraints
+   * <code>d</code> with <code>c._2 &lt;= d._2</code>.</li> </ol>
+   * The result are the constraints for the first component in case 2, and for
+   * the second component in case 1.
+   */
+  private[lattices] def splitConstraints[A, B]
+              (comps : Seq[(A, B)], topA : A,
+               orderA : PartialOrdering[A], orderB : PartialOrdering[B])
+            : (Seq[A], Seq[B]) = {
+    val c = comps.head
+    (for (d <- comps; if orderB.lteq(c._2, d._2)) yield d._1,
+     c._2 +: (for (d <- comps.tail; if orderA.lteq(topA, d._1)) yield d._2))
+  }
+
+}
 
 class ProductLattice[LabelA, LabelB, ScoreA, ScoreB,
                      A <: OptLattice[LabelA, ScoreA],
                      B <: OptLattice[LabelB, ScoreB]]
                     (val a : A, val b : B)
                     extends OptLattice[(LabelA, LabelB), (ScoreA, ScoreB)] {
+
+  import ProductLattice.splitConstraints
+
   type LatticeObject = (a.LatticeObject, b.LatticeObject)
 
   override def toString =
@@ -123,90 +215,15 @@ class ProductLattice[LabelA, LabelB, ScoreA, ScoreB,
 
   //////////////////////////////////////////////////////////////////////////////
 
-  /**
-     For c = comp:
+  def notBelow(lowerBound : LatticeObject,
+               comps : Seq[LatticeObject]) : Iterator[LatticeObject] = {
+    val (lowerBound1, lowerBound2) = lowerBound
+    val (comps1, comps2) =
+      splitConstraints(comps, a.top, a.latticeOrder, b.latticeOrder)
 
-     o is comparable to c
-     <=>
-     !(o <= c) && !(o >= c)
-     <=>
-     !(o1 <= c1 && o2 <= c2) && !(o1 >= c1 && o2 >= c2)
-     <=>
-     (!(o1 <= c1) || !(o2 <= c2)) && (!(o1 >= c1) || !(o2 >= c2))
-
-     <=>
-     !(o1 <= c1) && !(o1 >= c1) ||
-     !(o2 <= c2) && !(o2 >= c2) ||
-     !(o1 <= c1) && !(o2 >= c2) ||
-     !(o1 >= c1) && !(o2 <= c2)
-
-     <=>
-     o1 and c1 are incomparable ||
-     o2 and c2 are incomparable ||
-     !(o1 <= c1) && !(o2 >= c2) ||
-     !(o1 >= c1) && !(o2 <= c2)
-
-     <=>
-     o1 and c1 are incomparable ||
-     o2 and c2 are incomparable ||
-     (o1 > c1) && (o2 < c2) ||
-     (o1 < c1) && (o2 > c2)
-
-   */
-  def incomparableFeasibleObjects(lowerBound : LatticeObject,
-                                  comp : LatticeObject)
-                                : Iterator[LatticeObject] =
-    if (latticeOrder.lteq(comp, lowerBound)) {
-      Iterator.empty
-    } else if (latticeOrder.lteq(lowerBound, comp)) {
-
-      /*
-         Cover elements o such that
-         o1 and c1 are incomparable || o2 and c2 are incomparable
-       */
-  
-      val (lowerBound1, lowerBound2) = lowerBound
-      val (comp1,       comp2)       = comp
-
-      val incompLeft  = a.incomparableFeasibleObjects(lowerBound1, comp1)
-      val incompRight = b.incomparableFeasibleObjects(lowerBound2, comp2)
-  
-      /* (o1 < c1) && (o2 > c2) */
-      val allIncompRight =
-        if (a.latticeOrder.lt(lowerBound1, comp1)) {
-          val rightSuccessors =
-            b.join(lowerBound2, comp2) match {
-              case `comp2` => b succ comp2
-              case x       => Iterator single x
-            }
-
-          Util.minObjects(incompRight ++ (rightSuccessors filter b.isFeasible))(
-                          b.latticeOrder)
-        } else {
-          incompRight
-        }
-  
-      /* (o1 > c1) && (o2 < c2) */
-      val allIncompLeft =
-        if (b.latticeOrder.lt(lowerBound2, comp2)) {
-          val leftSuccessors =
-            a.join(lowerBound1, comp1) match {
-              case `comp1` => a succ comp1
-              case x       => Iterator single x
-            }
-
-          Util.minObjects(incompLeft ++ (leftSuccessors filter a.isFeasible))(
-                          a.latticeOrder)
-        } else {
-          incompLeft
-        }
-  
-      (for (x <- allIncompRight) yield (lowerBound1, x)) ++
-      (for (x <- allIncompLeft)  yield (x, lowerBound2))
-
-    } else {
-      Iterator single lowerBound
-    }
+    (for (x <- b.notBelow(lowerBound2, comps2)) yield (lowerBound1, x)) ++
+    (for (x <- a.notBelow(lowerBound1, comps1)) yield (x, lowerBound2))
+  }
 
   sanityCheck
 

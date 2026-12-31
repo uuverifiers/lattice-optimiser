@@ -33,124 +33,148 @@ import lattopt.lattices._
 
 import scala.collection.mutable.ArrayBuffer
 
+object IncomparablesSolver {
+
+  /**
+   * Exhausted objects are only stored if at least this number of recursive
+   * calls was needed to discover that no solution exists. Storing all objects
+   * would be too slow for lattices in which many objects have to be
+   * enumerated, for instance intervals with a big range.
+   */
+  private val MinSteps = 5
+
+}
+
 /**
- * Class to compute incomparable feasible objects in a lattice.
+ * Class to compute incomparable feasible objects in a lattice. The algorithm
+ * and its correctness are explained in <code>doc/search.md</code>.
  */
 class IncomparablesSolver[A <: OptLattice[_, _], LatticeObject]
                          (val lattice : A) {
 
-  import lattice.{LatticeObject => LObject,
-                  latticeOrder => order,
-                  incomparableFeasibleObjects => incompFeasibles}
+  import IncomparablesSolver.MinSteps
+  import lattice.{LatticeObject => LObject, latticeOrder => order}
 
-  private var N       = 0
-  private val comps   = new ArrayBuffer[LObject]
-  private val btCount = new ArrayBuffer[Int]
+  /**
+   * The constraints, starting with the most recent one. In experiments, more
+   * predicate calls were needed when starting with the oldest one.
+   */
+  private var comps : List[LObject] = List()
+
+  /**
+   * Objects <code>x</code> such that no feasible object <code>s &gt;= x</code>
+   * is incomparable to all constraints. This remains the case when further
+   * constraints are added, and does not depend on the lower bound of the
+   * search, so that the objects can be kept between calls. The buffer
+   * <code>useCount</code> tells how often each of the objects was used to stop
+   * the search.
+   */
+  private val exhausted = new ArrayBuffer[LObject]
+  private val useCount  = new ArrayBuffer[Int]
+
+  /** Maximum number of exhausted objects that are stored, at least one */
+  private[lattopt] def maxExhausted : Int = 100
+
+  private var evictionCount = 0
+
+  private var recursionCount = 0L
 
   /**
    * Add a constraint; subsequent calls to
-   * <code>findIncomparableobject</code> will only return objects
+   * <code>findIncomparableObject</code> will only return objects
    * that are incomparable to all objects added using this method.
    */
-  def addConstraint(comp : LatticeObject) : Unit = {
-    comps.insert(0, comp.asInstanceOf[LObject])
-    btCount.insert(0, 0)
-    N = comps.size
-  }
+  def addConstraint(comp : LatticeObject) : Unit =
+    comps = comp.asInstanceOf[LObject] :: comps
 
   /**
    * Given a feasible element <code>lowerBound</code>, compute some
    * feasible object <code>s &gt;= lowerBound</code>
-   * that is <ol> <li> incomparable to all objects in
-   * <code>comps</code>. Return <code>None</code> if no such object
+   * that is incomparable to all objects added using
+   * <code>addConstraint</code>. Return <code>None</code> if no such object
    * exists.
    */
   def findIncomparableObject(lowerBound : LatticeObject)
                            : Option[LatticeObject] = {
     assert(lattice isFeasible lowerBound.asInstanceOf[LObject])
-    recursionCount = 0
-    backtrackCount = 0
-    val res = solve(lowerBound.asInstanceOf[LObject], 0)
-
-//    println("#recursions: " + recursionCount)
-//    println(btCount.toList)
-
-    res map (_.asInstanceOf[LatticeObject])
-  }
-
-  private var recursionCount = 0
-  private var backtrackCount = 0
-
-  private def incRecursionCount : Unit = {
-    recursionCount = recursionCount + 1
-  }
-
-  private def incBacktrackCount : Unit = {
-    backtrackCount = backtrackCount + 1
-    if (backtrackCount % 100 == 0) {
-      var i = 0
-      while (i < N) {
-        btCount(i) = btCount(i) / 2
-        i = i + 1
-      }
-    }
+    solve(lowerBound.asInstanceOf[LObject]) map (_.asInstanceOf[LatticeObject])
   }
 
   /**
-   * Recursively search for a feasible incomparable object. This function
-   * will try to reorder the <code>comps, btCount</code> buffers dynamically
-   * to have the objects that tend to be conflicting in the beginning of the
-   * buffers.
+   * Recursively search for a feasible incomparable object. In each step, the
+   * lower bound is replaced by objects that violate fewer constraints.
    */
-  private def solve(currentLowerBound : LObject, n : Int) : Option[LObject] = {
-    incRecursionCount
-    if (n == N) {
-      Some(currentLowerBound)
+  private def solve(lowerBound : LObject) : Option[LObject] = {
+    val startCount = recursionCount
+    recursionCount = recursionCount + 1
+
+    if (isExhausted(lowerBound)) {
+      None
     } else {
-      val it = incompFeasibles(currentLowerBound, comps(n))
-      if (it.hasNext) {
-        var obj = it.next()
-        var res = solve(obj, n + 1)
-        while (res.isEmpty && it.hasNext) {
-          obj = it.next()
-          res = solve(obj, n + 1)
-        }
+      var res : Option[LObject] = None
 
-        if (res.isEmpty) {
-//          println("backtracking")
+      // The lower bound can be above some constraint, in which case no
+      // solutions exist.
+      if (!(comps exists (order.lteq(_, lowerBound)))) {
+        val violated = comps filter (order.lteq(lowerBound, _))
+        if (violated.isEmpty)
+          return Some(lowerBound)
 
-          var maxCount = btCount(n)
-          var maxCountIndex = n
-
-          var i = n + 1
-          while (i < N) {
-            val k = btCount(i)
-            if (k > maxCount) {
-              maxCount = k
-              maxCountIndex = i
-            }
-            i = i + 1
-          }
-
-          if (maxCountIndex > n) {
-//            println("reordering")
-
-            val c = comps(maxCountIndex)
-            comps remove maxCountIndex
-            comps.insert(n, c)
-
-            btCount remove maxCountIndex
-            btCount.insert(n, maxCount)
-          }
-        }
-
-        res
-      } else {
-        btCount(n) = btCount(n) + 1
-        incBacktrackCount
-        None
+        val it = lattice.notBelow(lowerBound, violated)
+        while (res.isEmpty && it.hasNext)
+          res = solve(it.next())
       }
+
+      if (res.isEmpty && recursionCount - startCount >= MinSteps)
+        addExhausted(lowerBound)
+      res
     }
+  }
+
+  //////////////////////////////////////////////////////////////////////////////
+
+  private def isExhausted(obj : LObject) : Boolean = {
+    val ind = exhausted indexWhere (order.lteq(_, obj))
+    if (ind >= 0)
+      useCount(ind) = useCount(ind) + 1
+    ind >= 0
+  }
+
+  /**
+   * Store an exhausted object. The object replaces the existing objects that
+   * are implied by it, and inherits their counts. If there are too many
+   * objects, then the one that was used least often is removed, or the oldest
+   * one of those.
+   */
+  private def addExhausted(obj : LObject) : Unit = {
+    var count = 0
+    var i, j  = 0
+    while (i < exhausted.size) {
+      if (order.lteq(obj, exhausted(i))) {
+        count = count + useCount(i)
+      } else {
+        exhausted(j) = exhausted(i)
+        useCount(j)  = useCount(i)
+        j = j + 1
+      }
+      i = i + 1
+    }
+    exhausted.remove(j, exhausted.size - j)
+    useCount.remove(j, useCount.size - j)
+
+    if (exhausted.size >= maxExhausted) {
+      val ind = useCount indexOf useCount.min
+      exhausted remove ind
+      useCount remove ind
+
+      evictionCount = evictionCount + 1
+      if (evictionCount % 100 == 0)
+        for (i <- 0 until useCount.size)
+          useCount(i) = useCount(i) / 2
+    }
+
+    exhausted += obj
+    useCount  += count
   }
 
 }

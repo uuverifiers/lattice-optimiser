@@ -134,54 +134,138 @@ object Algorithms {
                            : Set[lattice.LatticeObject] = {
     assert(lattice isFeasible lowerBound)
 
-    import lattice.{LatticeObject => LObject, toScore, scoreOrder}
-    val optima = new ArrayBuffer[LObject]
-    var bestScore : Score = toScore(lowerBound)
+    val search =
+      new OptimumSearch[Label, Score, lattice.LatticeObject](
+                        lattice, lowerBound)
+    search.run()
+    search.optimalObjects
+  }
 
-    val stopCond : (LObject, LObject) => Option[LObject] = {
-      (current : LObject, bound : LObject) =>
-      if (scoreOrder.lt(toScore(bound), bestScore))
-        Some(bound)
-      else
-        None
+  /**
+   * Anytime version of <code>optimalFeasibleObjects</code>. The search stops
+   * when <code>timeoutChecker</code> returns <code>true</code>, or when a
+   * predicate of the lattice throws <code>SearchTimeout</code>, and the best
+   * objects found so far are returned.
+   *
+   * If <code>AnytimeResult.isOptimal</code> is <code>true</code>, then the
+   * result is the same as for <code>optimalFeasibleObjects</code>. Otherwise,
+   * the objects are feasible, above <code>lowerBound</code>, and all have the
+   * same score, but they might be neither optimal nor maximal. In this case,
+   * the set is only empty if already the feasibility check for
+   * <code>lowerBound</code> was stopped using <code>SearchTimeout</code>.
+   *
+   * <code>timeoutChecker</code> is called before each feasibility check, and
+   * regularly in between, and should be cheap. It cannot interrupt predicates
+   * that are being evaluated; expensive predicates should therefore check for
+   * timeouts as well, and throw <code>SearchTimeout</code>. The lattice can
+   * still be used after a timeout.
+   */
+  def anytimeOptimalFeasibleObjects[Label, Score]
+                                   (lattice : OptLattice[Label, Score])
+                                   (lowerBound : lattice.LatticeObject,
+                                    timeoutChecker : () => Boolean)
+                                   (implicit randomData : RandomDataSource)
+                                  : AnytimeResult[lattice.LatticeObject] = {
+    // This check does not consider <code>timeoutChecker</code>, so that there
+    // is always some object that can be returned.
+    try {
+      assert(lattice isFeasible lowerBound)
+    } catch {
+      case _ : SearchTimeout => return AnytimeResult(Set(), false)
     }
 
-    val incompSolver =
-      new IncomparablesSolver[OptLattice[Label, Score], LObject](lattice)
+    val search =
+      new OptimumSearch[Label, Score, lattice.LatticeObject](
+        new TimeoutLattice[Label, Score, lattice.LatticeObject](
+                           lattice, timeoutChecker),
+        lowerBound)
 
-    var start = incompSolver.findIncomparableObject(lowerBound)
+    try {
+      search.run()
+      AnytimeResult(search.optimalObjects, true)
+    } catch {
+      case _ : SearchTimeout => AnytimeResult(search.bestObjects, false)
+    }
+  }
 
-    while (start.isDefined) {
-      maximizeHelp(lattice)(start.get, stopCond) match {
-        case Left(opt) =>
-          scoreOrder.compare(toScore(opt), bestScore) match {
-            case n if n < 0 =>
-              incompSolver addConstraint opt
-            case 0 => {
-              optima += opt
-              incompSolver addConstraint opt
-              if (debug)
-                Console.err.println("New optimum: " + lattice.getLabel(opt))
-            }
-            case _ => {
-              bestScore = toScore(opt)
-              if (debug) {
-                Console.err.println("New optimum: " + lattice.getLabel(opt))
-                Console.err.println("New best score: " + bestScore)
-              }
-              optima.clear()
-              optima += opt
-              incompSolver addConstraint opt
-            }
-          }
-        case Right(bound) =>
-          incompSolver addConstraint bound
+  /**
+   * The search for optimal objects. The state is kept in a class, so that it
+   * can be accessed when the search was stopped by an exception.
+   */
+  private class OptimumSearch[Label, Score, LObject]
+                             (lattice : OptLattice[Label, Score] {
+                                          type LatticeObject = LObject
+                                        },
+                              lowerBound : LObject)
+                             (implicit randomData : RandomDataSource) {
+
+    import lattice.{toScore, scoreOrder}
+
+    private val optima = new ArrayBuffer[LObject]
+    private var bestScore : Score = toScore(lowerBound)
+
+    /** The last feasible object that was seen, not necessarily maximal */
+    private var lastFeasible : LObject = lowerBound
+
+    /** The best maximal objects found so far */
+    def optimalObjects : Set[LObject] = optima.toSet
+
+    /**
+     * The best objects found so far, also taking into account a maximisation
+     * that was not finished.
+     */
+    def bestObjects : Set[LObject] =
+      if (optima.isEmpty || scoreOrder.gt(toScore(lastFeasible), bestScore))
+        Set(lastFeasible)
+      else
+        optimalObjects
+
+    def run() : Unit = {
+      val stopCond : (LObject, LObject) => Option[LObject] = {
+        (current : LObject, bound : LObject) =>
+        lastFeasible = current
+        if (scoreOrder.lt(toScore(bound), bestScore))
+          Some(bound)
+        else
+          None
       }
 
-      start = incompSolver.findIncomparableObject(lowerBound)
-    }
+      val incompSolver =
+        new IncomparablesSolver[OptLattice[Label, Score], LObject](lattice)
 
-    optima.toSet
+      var start = incompSolver.findIncomparableObject(lowerBound)
+
+      while (start.isDefined) {
+        lastFeasible = start.get
+        maximizeHelp[lattice.type, LObject](lattice)(start.get, stopCond) match {
+          case Left(opt) =>
+            scoreOrder.compare(toScore(opt), bestScore) match {
+              case n if n < 0 =>
+                incompSolver addConstraint opt
+              case 0 => {
+                optima += opt
+                incompSolver addConstraint opt
+                if (debug)
+                  Console.err.println("New optimum: " + lattice.getLabel(opt))
+              }
+              case _ => {
+                bestScore = toScore(opt)
+                if (debug) {
+                  Console.err.println("New optimum: " + lattice.getLabel(opt))
+                  Console.err.println("New best score: " + bestScore)
+                }
+                optima.clear()
+                optima += opt
+                incompSolver addConstraint opt
+              }
+            }
+          case Right(bound) =>
+            incompSolver addConstraint bound
+        }
+
+        start = incompSolver.findIncomparableObject(lowerBound)
+      }
+    }
   }
 
   /**
@@ -220,7 +304,10 @@ object Algorithms {
 
     // TODO: filter objects based on previously returned objects
 
-    incompHelp(lowerBound, compsSorted)
+    // objects that are incomparable to a constraint can become greater than
+    // the constraint because of later constraints
+    incompHelp(lowerBound, compsSorted) filterNot {
+      obj => compsSorted exists (order.lteq(_, obj)) }
   }
 
   /**
@@ -264,7 +351,10 @@ object Algorithms {
 
     // TODO: filter objects based on previously returned objects
 
-    incompHelp(lowerBound, compsSorted)
+    // objects that are incomparable to a constraint can become greater than
+    // the constraint because of later constraints
+    incompHelp(lowerBound, compsSorted) filterNot {
+      obj => compsSorted exists (order.lteq(_, obj)) }
   }
 
   /**
@@ -292,6 +382,10 @@ object Algorithms {
       }
       case lattice : BitSetLattice =>
         lattice.width - obj.asInstanceOf[lattice.LatticeObject].size
+      case lattice : IntervalLattice =>
+        lattice.estimateIncomparableNum(obj.asInstanceOf[lattice.LatticeObject])
+      case lattice : InvertedIntervalLattice =>
+        lattice.estimateIncomparableNum(obj.asInstanceOf[lattice.LatticeObject])
     }
 
   /**

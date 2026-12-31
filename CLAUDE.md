@@ -65,12 +65,8 @@ benchmark results from before and after the change, on the same machine:
 
 Remove entries once they are done or have been turned into GitHub issues.
 
-1. `IntervalLattice` is unfinished:
-   - `objectIterator` and `intermediate` are not implemented, and `pred` omits
-     the bottom element for ranges with only one point.
-   - It is not an `OptLattice`. `Algorithms.estimateIncomparableNum` will need
-     a case for it.
-   - Feasibility bounds (rules R1-R9 in the 2016 paper) are missing. The
-     contract of `oneStepDifference` might be too strict for intervals.
-   - The empty interval has one successor for each point of the range, which
-     is too many for large ranges.
+1. The contract of `oneStepDifference` might be too strict for
+   `IntervalLattice`: the search would also be correct without the condition
+   `lower = meet(upper, result)`, and there would then be bounds for steps of
+   more than one point. In first experiments, this needed fewer calls for
+   enumerating maximal intervals, but more calls for optimisation.

@@ -116,19 +116,29 @@ components:
 | `PowerSetLattice.withScores(pairs)` | subsets of the first components | ⊆ | sum of the second components |
 | `PowerSetLattice.inverted(elements)` | subsets of `elements` | ⊇ | number of elements left out |
 | `PowerSetLattice.invertedWithCosts(pairs)` | subsets of the first components | ⊇ | negated sum of the second components |
+| `BitSetLattice.withScores(scores)` | subsets of `{0, ..., n-1}` for `n` scores, as `BitSet` | ⊆ | sum of the scores of the elements |
+| `BitSetLattice.product(widths)` | sequences of `BitSet`s, one for each width | ⊆ for each component | total size |
+| `BitSetLattice.productWithScores(scores)` | the same, for one sequence of scores for each component | ⊆ for each component | sum of the scores of all elements |
+| `PowerSetLattice.product(sets)` | sequences of subsets, one for each element of `sets` | ⊆ for each component | total size |
+| `PowerSetLattice.productWithScores(sets)` | the same, for sequences of pairs | ⊆ for each component | sum of the second components |
+| `IntervalLattice(l, u)` | intervals with limits in `{l, ..., u}`, including infinite ones, as pairs of `Option[BigInt]` | ⊆ | number of points in the range, plus one for each infinite side |
+| `IntervalLattice(l, u, infinite = false)` | the same, but only finite intervals | ⊆ | number of points |
+| `IntervalLattice.inverted(l, u)`, also with `infinite = false` | the same as for `IntervalLattice` | ⊇ | score of the largest interval, minus the score in `IntervalLattice` |
 
-The scores and costs in `pairs` must not be negative, since the score is not
+The given scores and costs must not be negative, since the score is not
 monotone otherwise.
 
-(There is also an `IntervalLattice`, which is work in progress and cannot be used with
-the search algorithms yet.)
+In the labels of an `IntervalLattice`, `None` stands for a missing limit, and the
+empty interval is represented by `(Some(1), Some(0))`. The range can be large, but
+enumerating all maximal intervals can require a feasibility check for each of its
+points.
 
 ### Minimisation
 
-Inverted lattices are used to search for minimal or cheapest sets. In an
-inverted powerset lattice, `bottom` is the set of all elements, and going up
-in the lattice means removing elements. For instance, the cheapest sets that
-contain an element of each of the given `groups`:
+Inverted lattices are used to search for minimal or cheapest sets, or for
+minimal intervals. In an inverted powerset lattice, `bottom` is the set of all
+elements, and going up in the lattice means removing elements. For instance, the
+cheapest sets that contain an element of each of the given `groups`:
 
 ```scala
 val groups = List(Set('a', 'b'), Set('b', 'c'), Set('c', 'd'))
@@ -167,6 +177,19 @@ val product = BitSetLattice(4) * BitSetLattice(6)
 val summed  = product mapScore { case (s1, s2) => s1 + s2 }
 ```
 
+Products of more than two lattices with the same type of labels and scores can be
+constructed with `ProductLattice(factors)`. The labels are then sequences, and
+the score is the sum of the scores of the factors:
+
+```scala
+val lattice =
+  ProductLattice(for (n <- 1 to 10) yield (BitSetLattice(n) filter (_.size <= 3)))
+```
+
+This is faster than applying `*` repeatedly. If the factors are bit-sets or
+power-sets without filters, `BitSetLattice.product` and `PowerSetLattice.product`
+are faster still; see [doc/products.md](doc/products.md) for a comparison.
+
 In `lat flatMap f`, the lattices returned by `f` can differ in their labels,
 scores, and feasible objects, but they need to have the same underlying
 objects and order. The result of `f` is cached, so `f` has to be a pure function of
@@ -199,6 +222,7 @@ check `lattice.isFeasible(lattice.bottom)` first.
 | --- | --- |
 | `maximalFeasibleObjects` | iterator over all maximal feasible objects, computed on demand |
 | `optimalFeasibleObjects` | set of the maximal feasible objects with the highest score |
+| `anytimeOptimalFeasibleObjects` | the same, but returns the best objects found so far in case of a [timeout](#timeouts) |
 | `maximalFeasibleObjectMeet` | meet of all maximal feasible objects |
 | `maximize` | some maximal feasible object |
 
@@ -209,10 +233,39 @@ depends on it.
 The algorithms need an implicit `RandomDataSource`. With a
 `SeededRandomDataSource`, runs are reproducible. The seed can influence the
 order of the results, the number of feasibility checks, and which object is
-found by `maximize`, but not the answers of the other three methods.
+found by `maximize`, but not the answers of the other methods, unless there is a
+timeout.
 
 Set `Algorithms.debug = true` to print the progress of
 `optimalFeasibleObjects` and `maximalFeasibleObjectMeet` to stderr.
+
+### Timeouts
+
+`anytimeOptimalFeasibleObjects` has a function `timeoutChecker` as additional
+argument, and stops when this function returns `true`:
+
+```scala
+val deadline = System.currentTimeMillis + 1000
+
+val result =
+  Algorithms.anytimeOptimalFeasibleObjects(lattice)(
+    lattice.bottom, () => System.currentTimeMillis > deadline)
+
+if (!result.isOptimal)
+  println("timeout, there might be better solutions")
+for (x <- result.objects)
+  println(lattice.getLabel(x))
+```
+
+After a timeout, the objects in the result are feasible, but might be neither
+optimal nor maximal. If the timeout occurs early, the result can be just
+`lowerBound`.
+
+The function is not called while a predicate is being evaluated. Expensive
+predicates should check for timeouts themselves, and throw the exception
+`SearchTimeout`, which has the same effect. The result is only empty if this
+happens already when checking `lowerBound`. The other search methods do not catch
+the exception.
 
 ## Expensive feasibility checks
 
@@ -262,6 +315,25 @@ Lattices with caches are not thread-safe. This includes lattices defined using
 `cachedFilter`, `filterWithBounds`, `filterObjectsWithBounds`, or `flatMap`,
 and hence also for-comprehensions with more than one generator.
 
+## Comparison with SMT solvers
+
+The library is mostly designed for optimisation in the presence of side conditions
+(predicates) that cannot easily be encoded as SMT-LIB formulas, such as calls to a
+Horn solver. If a problem can be expressed in SMT-LIB, it can also be solved using
+optimising SMT solvers such as OptiMathSAT and Z3. On random instances of this
+kind, with cheap predicates:
+
+- For finding one optimum, the library is competitive for intervals, but slower
+  than the solvers for rectangles with many obstacles and for larger independent
+  sets. For rectangles with maximum area, which is a non-linear objective, it is
+  faster unless there are many obstacles, using `filterObjectsWithBounds`.
+- For enumerating all maximal intervals or rectangles, the library is usually
+  faster, in particular if the predicate explains its answers using
+  `filterObjectsWithBounds`.
+
+See [doc/smt-comparison.md](doc/smt-comparison.md) for the results, and for how to
+reproduce them.
+
 ## Development
 
 The code is organised in three packages:
@@ -269,6 +341,7 @@ The code is organised in three packages:
 - `lattopt.lattices`: the interfaces `Lattice` and `OptLattice`, and all lattice
   classes. The comments in `Lattice.scala` define the contracts of the methods.
 - `lattopt.algorithms`: the search algorithms and the cache for predicates.
+  [doc/search.md](doc/search.md) explains the search and why it is correct.
 - `lattopt.util`: helper classes.
 
 ### Tests

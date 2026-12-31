@@ -151,6 +151,27 @@ trait OptLattice[Label, Score] extends Lattice[Label] {
                         upper : LatticeObject) : Option[LatticeObject]
 
   /**
+   * Given a feasible element <code>lowerBound</code>, and a non-empty
+   * sequence <code>comps</code> of objects <code>&gt;= lowerBound</code>,
+   * compute a set <code>S</code> of feasible objects
+   * <code>&gt;= lowerBound</code> such that <ol> <li> for every
+   * <code>u in S</code> there is some <code>c in comps</code> such that
+   * not <code>u &lt;= c</code>, and</li> <li> for every feasible object
+   * <code>o &gt;= lowerBound</code> such that not <code>o &lt;= c</code>
+   * for all <code>c in comps</code>, there is an element
+   * <code>u in S</code> such that <code>u &lt;= o</code>.</li> </ol>
+   *
+   * This means that objects that are not below any of the <code>comps</code>
+   * can be found by calling the method repeatedly, each time with the
+   * elements of <code>comps</code> that are still above the new lower bound.
+   * It is correct to consider only one element of <code>comps</code>, but
+   * taking more elements into account can make <code>S</code> smaller. The
+   * order of <code>comps</code> is a hint which elements to consider first.
+   */
+  def notBelow(lowerBound : LatticeObject,
+               comps : Seq[LatticeObject]) : Iterator[LatticeObject]
+
+  /**
    * Given a feasible element <code>lowerBound</code>, compute a set
    * <code>S</code> of feasible objects <code>&gt;= lowerBound</code>
    * that are <ol> <li> incomparable to <code>comp</code>, and</li>
@@ -161,7 +182,15 @@ trait OptLattice[Label, Score] extends Lattice[Label] {
    */
   def incomparableFeasibleObjects(lowerBound : LatticeObject,
                                   comp : LatticeObject)
-                                : Iterator[LatticeObject]
+                                : Iterator[LatticeObject] =
+    if (latticeOrder.lteq(comp, lowerBound))
+      Iterator.empty
+    else if (latticeOrder.lteq(lowerBound, comp))
+      // an object that is incomparable to comp cannot be above any of the
+      // objects that are removed
+      notBelow(lowerBound, Seq(comp)) filterNot (latticeOrder.lteq(comp, _))
+    else
+      Iterator single lowerBound
 
   //////////////////////////////////////////////////////////////////////////////
 
@@ -170,7 +199,8 @@ trait OptLattice[Label, Score] extends Lattice[Label] {
    * method
    */
   def map[Label1](mapping : Label => Label1) : OptLattice[Label1, Score] =
-    new RelabeledLattice(this, mapping)
+    new MappedLattice[Label1, Score, LatticeObject, this.type](
+                      this, x => mapping(getLabel(x)), x => toScore(x), scoreOrder)
 
   /**
    * Choose the score of objects as a function of the labels
@@ -178,8 +208,8 @@ trait OptLattice[Label, Score] extends Lattice[Label] {
   def withScore[Score1](mapping : Label => Score1)
                        (implicit scoreOrder : Ordering[Score1])
                       : OptLattice[Label, Score1] =
-    new ReScoredLattice[Label, Score, Score1, this.type](
-                        this, mapping, scoreOrder)
+    new MappedLattice[Label, Score1, LatticeObject, this.type](
+                      this, x => getLabel(x), x => mapping(getLabel(x)), scoreOrder)
 
   /**
    * Choose the score of objects as a function of the previous score
@@ -187,8 +217,8 @@ trait OptLattice[Label, Score] extends Lattice[Label] {
   def mapScore[Score1](mapping : Score => Score1)
                        (implicit scoreOrder : Ordering[Score1])
                       : OptLattice[Label, Score1] =
-    new MapScoreLattice[Label, Score, Score1, this.type](
-                        this, mapping, scoreOrder)
+    new MappedLattice[Label, Score1, LatticeObject, this.type](
+                      this, x => getLabel(x), x => mapping(toScore(x)), scoreOrder)
 
   /**
    * Filter out objects of the lattice by updating the

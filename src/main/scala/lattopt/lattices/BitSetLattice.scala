@@ -44,6 +44,56 @@ object BitSetLattice {
     for (w <- lat) yield (w ^ lat.top)
   }
 
+  /**
+   * Construct a bit-set lattice in which the score of a set is the sum of the
+   * scores of its elements. The width is the number of given scores, which
+   * must not be negative.
+   */
+  def withScores[S](scores : Seq[S])
+                   (implicit snum : Numeric[S]) : OptLattice[BitSet, S] = {
+    val indexed = scores.toIndexedSeq
+    BitSetLattice(indexed.size) withScore {
+      bs => (for (ind <- bs.iterator) yield indexed(ind)).sum
+    }
+  }
+
+  /**
+   * Construct the product of bit-set lattices with the given widths. The score
+   * is the total number of elements. Objects are represented as a single
+   * bit-set, which is more efficient than <code>ProductLattice</code>, in
+   * particular for products with many factors.
+   */
+  def product(widths : Seq[Int]) : OptLattice[IndexedSeq[BitSet], Int] = {
+    require(widths forall (_ >= 0))
+    BitSetLattice(widths.sum) map split(widths)
+  }
+
+  /**
+   * Construct the product of bit-set lattices, as in <code>product</code>, in
+   * which the score is the sum of the scores of all elements. There is one
+   * sequence of scores for each factor, see <code>withScores</code>.
+   */
+  def productWithScores[S](scores : Seq[Seq[S]])
+                          (implicit snum : Numeric[S])
+                         : OptLattice[IndexedSeq[BitSet], S] =
+    withScores(scores.flatten) map split(scores map (_.size))
+
+  /** Split a bit-set into consecutive parts with the given widths */
+  private def split(widths : Seq[Int]) : BitSet => IndexedSeq[BitSet] = {
+    val ws      = widths.toArray
+    val offsets = ws.scanLeft(0)(_ + _)
+
+    bs => {
+      val res = Vector.newBuilder[BitSet]
+      var i   = 0
+      while (i < ws.length) {
+        res += BitSetOps.slice(bs, offsets(i), ws(i))
+        i = i + 1
+      }
+      res.result()
+    }
+  }
+
 }
 
 object PowerSetLattice {
@@ -57,14 +107,37 @@ object PowerSetLattice {
   def withScores[A, S](elements : Seq[(A, S)])
                       (implicit snum : Numeric[S])
                      : OptLattice[Set[A], S] = {
-    val indexed =
-      elements.toIndexedSeq
-    val baseLattice =
-      BitSetLattice(elements.size) withScore {
-        bs => (for (ind <- bs.iterator) yield indexed(ind)._2).sum
-      }
-    for (bs <- baseLattice) yield {
-      (for (ind <- bs.iterator) yield indexed(ind)._1).toSet
+    val indexed = (elements map (_._1)).toIndexedSeq
+    for (bs <- BitSetLattice.withScores(elements map (_._2))) yield {
+      (for (ind <- bs.iterator) yield indexed(ind)).toSet
+    }
+  }
+
+  /**
+   * Construct the product of the power-sets of the given sequences. The score
+   * is the total number of elements. This is more efficient than
+   * <code>ProductLattice</code>, see <code>BitSetLattice.product</code>.
+   */
+  def product[A](elements : Seq[Seq[A]]) : OptLattice[IndexedSeq[Set[A]], Int] =
+    BitSetLattice.product(elements map (_.size)) map toSets(elements)
+
+  /**
+   * Construct the product of the power-sets of the given sequences, as in
+   * <code>product</code>, in which the score is the sum of the scores of all
+   * elements. The scores must not be negative.
+   */
+  def productWithScores[A, S](elements : Seq[Seq[(A, S)]])
+                             (implicit snum : Numeric[S])
+                            : OptLattice[IndexedSeq[Set[A]], S] =
+    BitSetLattice.productWithScores(elements map (_ map (_._2))) map
+      toSets(elements map (_ map (_._1)))
+
+  private def toSets[A](elements : Seq[Seq[A]])
+                      : IndexedSeq[BitSet] => IndexedSeq[Set[A]] = {
+    val indexed = (elements map (_.toIndexedSeq)).toIndexedSeq
+
+    bss => for ((bs, els) <- bss zip indexed) yield {
+      (for (ind <- bs.iterator) yield els(ind)).toSet
     }
   }
 
@@ -132,7 +205,7 @@ class BitSetLattice private (val width : Int) extends OptLattice[BitSet, Int] {
       if (randomData.nextDouble <= position)
         res += ind
 
-    res.toImmutable
+    BitSetOps.toImmutable(res)
   }
 
   def getLabel(x : LatticeObject) : BitSet = x
@@ -151,15 +224,13 @@ class BitSetLattice private (val width : Int) extends OptLattice[BitSet, Int] {
     if (step.size == 1) Some(top ^ step) else None
   }
 
-  def incomparableFeasibleObjects(lowerBound : LatticeObject,
-                                  comp : LatticeObject)
-                                 : Iterator[LatticeObject] =
-    if (latticeOrder.lteq(comp, lowerBound))
-      Iterator.empty
-    else if (latticeOrder.lteq(lowerBound, comp))
-      for (t <- (top ^ comp).iterator) yield (lowerBound + t)
-    else
-      Iterator single lowerBound
+  /**
+   * This only considers the largest element of <code>comps</code>, for which
+   * the number of returned objects is minimal.
+   */
+  def notBelow(lowerBound : LatticeObject,
+               comps : Seq[LatticeObject]) : Iterator[LatticeObject] =
+    for (t <- (top &~ (comps maxBy (_.size))).iterator) yield (lowerBound + t)
 
   override def toString : String = "BitSetLattice(" + width + ")"
 
@@ -167,7 +238,7 @@ class BitSetLattice private (val width : Int) extends OptLattice[BitSet, Int] {
     private val cur = new MBitSet
     def hasNext = !cur(width)
     def next() = {
-      val r = cur.toImmutable
+      val r = BitSetOps.toImmutable(cur)
       var n = 0
       while (cur(n)) {
         cur -= n

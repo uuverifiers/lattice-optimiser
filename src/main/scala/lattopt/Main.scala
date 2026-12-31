@@ -73,12 +73,12 @@ object Main extends App {
 
     val lattice3 = IntervalLattice(2,4)
     println(lattice3)
-    println("top: " + lattice3.top)
-    println("bottom: " + lattice3.bottom)
-    println(lattice3.succ(lattice3.bottom).toList)
+    println("top: " + lattice3.getLabel(lattice3.top))
+    println("bottom: " + lattice3.getLabel(lattice3.bottom))
+    println((lattice3.succ(lattice3.bottom) map (lattice3.getLabel(_))).toList)
     println((for (o <- lattice3.succ(lattice3.bottom);
                   o2 <- lattice3.succ(o))
-    yield o2).toList)
+    yield lattice3.getLabel(o2)).toList)
 
   }
 
