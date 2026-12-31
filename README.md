@@ -285,6 +285,25 @@ Lattices with caches are not thread-safe. This includes lattices defined using
 `cachedFilter`, `filterWithBounds`, `filterObjectsWithBounds`, or `flatMap`,
 and hence also for-comprehensions with more than one generator.
 
+## Comparison with SMT solvers
+
+The library is mostly designed for optimisation in the presence of side conditions
+(predicates) that cannot easily be encoded as SMT-LIB formulas, such as calls to a
+Horn solver. If a problem can be expressed in SMT-LIB, it can also be solved using
+optimising SMT solvers such as OptiMathSAT and Z3. On random instances of this
+kind, with cheap predicates:
+
+- For finding one optimum, the library is competitive for intervals, but slower
+  than the solvers for rectangles with many obstacles and for larger independent
+  sets. For rectangles with maximum area, which is a non-linear objective, it is
+  faster unless there are many obstacles, using `filterObjectsWithBounds`.
+- For enumerating all maximal intervals or rectangles, the library is usually
+  faster, in particular if the predicate explains its answers using
+  `filterObjectsWithBounds`.
+
+See [doc/smt-comparison.md](doc/smt-comparison.md) for the results, and for how to
+reproduce them.
+
 ## Development
 
 The code is organised in three packages:
