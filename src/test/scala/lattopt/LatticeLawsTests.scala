@@ -317,4 +317,61 @@ object LatticeLawsTests extends Properties("LatticeLaws") {
 
   emptyOpt("Intervals, empty filter")(IntervalLattice(0, 3) filter (_ => false))
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Inverted intervals
+
+  /** Random predicate that is downward-closed for inverted intervals: the
+   *  interval has to include one of the random intervals */
+  private def intervalTargets(seed : Int, lower : Int, upper : Int, num : Int)
+                            : Interval => Boolean = {
+    val conflict = intervalConflicts(seed, lower, upper, num)
+    x => !conflict(x)
+  }
+
+  for (infinite <- List(true, false)) {
+    val suffix = if (infinite) "" else ", finite"
+
+    for ((l, u) <- List((2, 2), (0, 0), (2, 3), (2, 5), (-2, 1), (-3, 4)))
+      opt("IntervalLattice.inverted(" + l + "," + u + ")" + suffix)(
+        IntervalLattice.inverted(l, u, infinite))
+
+    for (seed <- 0 until 10) {
+      def p = intervalTargets(seed, -2, 4, 1 + seed % 4)
+      opt("Inverted intervals, filter" + seed + suffix)(
+        IntervalLattice.inverted(-2, 4, infinite) filter p)
+      opt("Inverted intervals, cachedFilter" + seed + suffix)(
+        IntervalLattice.inverted(-2, 4, infinite) cachedFilter p)
+      opt("Inverted intervals, filterWithBounds" + seed + suffix) {
+        val l = IntervalLattice.inverted(-2, 4, infinite)
+        l.filterWithBounds {
+          (x, optFeasible, optInfeasible) =>
+            if (p(x)) optFeasible(p) else optInfeasible(y => !p(y))
+        }
+      }
+    }
+
+    opt("product of inverted intervals" + suffix)(
+      (IntervalLattice.inverted(0, 1, infinite) *
+       IntervalLattice.inverted(3, 5, infinite)) cachedFilter {
+        case (x, y) =>
+          intervalTargets(1, 0, 1, 1)(x) || intervalTargets(2, 3, 5, 2)(y) })
+    opt("product of inverted intervals and intervals" + suffix)(
+      (IntervalLattice.inverted(0, 2, infinite) *
+       IntervalLattice(0, 1, infinite)) cachedFilter {
+        case (x, y) =>
+          intervalTargets(1, 0, 2, 2)(x) || intervalConflicts(2, 0, 1, 1)(y) })
+    opt("dependent product of bit-sets and inverted intervals" + suffix)(
+      for (x <- BitSetLattice(2);
+           y <- IntervalLattice.inverted(0, 2, infinite);
+           if x.isEmpty || intervalTargets(x.size, 0, 2, 3 - x.size)(y))
+      yield (x, y))
+  }
+
+  opt("Inverted intervals, only infinite ones feasible")(
+    IntervalLattice.inverted(0, 4) filter { x =>
+      x._1.isEmpty || x._2.isEmpty })
+
+  emptyOpt("Inverted intervals, empty filter")(
+    IntervalLattice.inverted(0, 3) filter (_ => false))
+
 }

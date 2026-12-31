@@ -300,6 +300,8 @@ object Algorithms {
         lattice.width - obj.asInstanceOf[lattice.LatticeObject].size
       case lattice : IntervalLattice =>
         lattice.estimateIncomparableNum(obj.asInstanceOf[lattice.LatticeObject])
+      case lattice : InvertedIntervalLattice =>
+        lattice.estimateIncomparableNum(obj.asInstanceOf[lattice.LatticeObject])
     }
 
   /**

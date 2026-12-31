@@ -45,6 +45,15 @@ object IntervalLattice {
             infinite : Boolean = true) =
     new IntervalLattice(lowerLimit, upperLimit, infinite)
 
+  /**
+   * Construct the lattice of the same intervals as in <code>apply</code>, but
+   * ordered by reverse inclusion.
+   */
+  def inverted(lowerLimit : BigInt, upperLimit : BigInt,
+               infinite : Boolean = true) =
+    new InvertedIntervalLattice(
+      new IntervalLattice(lowerLimit, upperLimit, infinite))
+
   /** The numbers <code>start, start + step, ...</code> up to <code>end</code> */
   private def bigIterator(start: BigInt, end: BigInt, step: BigInt = 1) =
     Iterator.iterate(start)(_ + step).takeWhile(_ <= end)
@@ -61,7 +70,7 @@ object IntervalLattice {
   }
 
   /** Compute <code>distance * position</code>, rounded up */
-  private def fraction(distance : BigInt, position : Double) : BigInt =
+  private[lattices] def fraction(distance : BigInt, position : Double) : BigInt =
     BigInt(new JBigDecimal(position)
              .multiply(new JBigDecimal(distance.bigInteger))
              .setScale(0, RoundingMode.CEILING).toBigInteger)
@@ -97,14 +106,14 @@ class IntervalLattice protected (val lowerLimit : BigInt,
     "[" + lowerLimit + ", " + upperLimit + "]"
 
   /** The smallest lower limit, and the greatest upper limit of intervals */
-  private val minLower = if (infinite) lowerLimit - 1 else lowerLimit
-  private val maxUpper = if (infinite) upperLimit + 1 else upperLimit
+  private[lattices] val minLower = if (infinite) lowerLimit - 1 else lowerLimit
+  private[lattices] val maxUpper = if (infinite) upperLimit + 1 else upperLimit
 
   /**
    * The interval with the given limits, which is empty if it does not contain
    * any points of the range.
    */
-  private def interval(a : BigInt, b : BigInt) : LatticeObject =
+  private[lattices] def interval(a : BigInt, b : BigInt) : LatticeObject =
     if (a > b || a > upperLimit || b < lowerLimit) bottom else (a, b)
 
   val bottom : LatticeObject = (BigInt(1), BigInt(0))
