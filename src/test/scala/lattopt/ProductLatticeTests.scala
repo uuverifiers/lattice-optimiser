@@ -109,6 +109,44 @@ object ProductLatticeTests extends Properties("ProductLattice") {
     sets.iterator.toSet.size == 32
   }
 
+  /** Compare with products of the individual inverted lattices */
+  property("n-ary inverted products with costs") = Prop.delay {
+    val costs = List(List(3, 0), List(), List(1, 5, 2))
+    val names = List("a", "b", "c")
+    val pairs = costs map (names zip _)
+    val bits  = BitSetLattice.invertedProductWithCosts(costs)
+    val sets  = PowerSetLattice.invertedProductWithCosts(pairs)
+    val nary  = ProductLattice(pairs map (PowerSetLattice.invertedWithCosts(_)))
+
+    def toNames(x : IndexedSeq[BitSet]) : IndexedSeq[Set[String]] =
+      x map { bs => (for (n <- bs.iterator) yield names(n)).toSet }
+    def scored[S](l : OptLattice[IndexedSeq[Set[String]], S]) =
+      (l.objectIterator map { x => (l getLabel x, l toScore x) }).toSet
+
+    val expected = scored(nary)
+    expected.size == 32 &&
+    scored(sets) == expected && scored(bits map (toNames(_))) == expected &&
+    bits.getLabel(bits.bottom) ==
+      Vector(BitSet(0, 1), BitSet(), BitSet(0, 1, 2)) &&
+    bits.toScore(bits.bottom) == -11 &&
+    (bits.getLabel(bits.top) forall (_.isEmpty)) && bits.toScore(bits.top) == 0
+  }
+
+  /** Cheapest sets such that each element occurs in one of the components */
+  property("optimisation in inverted products with costs") = Prop.delay {
+    implicit val randomData : RandomDataSource = new SeededRandomDataSource(1)
+    val lattice =
+      PowerSetLattice.invertedProductWithCosts(
+        List(List("a" -> 1, "b" -> 4, "c" -> 2),
+             List("a" -> 3, "b" -> 1, "c" -> 2))) cachedFilter { x =>
+        List("a", "b", "c") forall { n => x exists (_ contains n) }
+      }
+    val optimal = Algorithms.optimalFeasibleObjects(lattice)(lattice.bottom)
+    (optimal map (lattice getLabel _)).toSet ==
+      Set(Vector(Set("a", "c"), Set("b")), Vector(Set("a"), Set("b", "c"))) &&
+    (optimal forall { x => lattice.toScore(x) == -4 })
+  }
+
   /** <code>map</code>, <code>withScore</code>, and <code>mapScore</code> refer
    *  to the current labels and scores, regardless of their order */
   property("changing labels and scores") = Prop.delay {

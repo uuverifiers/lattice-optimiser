@@ -198,6 +198,19 @@ object LatticeLawsTests extends Properties("LatticeLaws") {
     PowerSetLattice.productWithScores(
       List(List("a" -> 3, "b" -> 0), List(), List("a" -> 1, "c" -> 1))))
 
+  opt("BitSet.invertedProductWithCosts")(
+    BitSetLattice.invertedProductWithCosts(
+      List(List(3, 0), List(), List(1, 1, 2))))
+  opt("BitSet.invertedProductWithCosts()")(
+    BitSetLattice.invertedProductWithCosts(List[List[Int]]()))
+  opt("BitSet.invertedProductWithCosts, filtered")(
+    BitSetLattice.invertedProductWithCosts(
+      List(List(3, 0), List(1, 2), List(1, 1))) cachedFilter { x =>
+      (x(0)(1) || x(2)(0)) && (x(1)(0) || x(1)(1)) })
+  opt("PowerSet.invertedProductWithCosts")(
+    PowerSetLattice.invertedProductWithCosts(
+      List(List("a" -> 3, "b" -> 0), List(), List("a" -> 1, "c" -> 1))))
+
   opt("n-ary product()")      (ProductLattice(List[OptLattice[BitSet, Int]]()))
   opt("n-ary product, 1 factor")(ProductLattice(List(BitSetLattice(3))))
   opt("n-ary product, 5 factors")(

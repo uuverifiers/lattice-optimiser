@@ -78,6 +78,24 @@ object BitSetLattice {
                          : OptLattice[IndexedSeq[BitSet], S] =
     withScores(scores.flatten) map split(scores map (_.size))
 
+  /**
+   * Construct the product of inverted bit-set lattices. The score is the
+   * negated sum of the costs of all elements, so that maximising the score
+   * minimises the costs. There is one sequence of costs for each factor, which
+   * also determines the width of the factor. The costs must not be negative.
+   * Objects are represented as in <code>product</code>.
+   */
+  def invertedProductWithCosts[S](costs : Seq[Seq[S]])
+                                 (implicit snum : Numeric[S])
+                                : OptLattice[IndexedSeq[BitSet], S] = {
+    val indexed     = costs.flatten.toIndexedSeq
+    val baseLattice =
+      inverted(indexed.size) withScore {
+        bs => (for (ind <- bs.iterator) yield snum.negate(indexed(ind))).sum
+      }
+    baseLattice map split(costs map (_.size))
+  }
+
   /** Split a bit-set into consecutive parts with the given widths */
   private def split(widths : Seq[Int]) : BitSet => IndexedSeq[BitSet] = {
     val ws      = widths.toArray
@@ -161,6 +179,18 @@ object PowerSetLattice {
       (for (ind <- bs.iterator) yield indexed(ind)._1).toSet
     }
   }
+
+  /**
+   * Construct the product of the inverted power-sets of the given sequences,
+   * in which the score is the negated sum of the costs of all elements. The
+   * costs must not be negative. This is more efficient than
+   * <code>ProductLattice</code>, see <code>BitSetLattice.product</code>.
+   */
+  def invertedProductWithCosts[A, S](elements : Seq[Seq[(A, S)]])
+                                    (implicit snum : Numeric[S])
+                                   : OptLattice[IndexedSeq[Set[A]], S] =
+    BitSetLattice.invertedProductWithCosts(elements map (_ map (_._2))) map
+      toSets(elements map (_ map (_._1)))
 
 }
 
